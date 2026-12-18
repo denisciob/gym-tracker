@@ -1,0 +1,520 @@
+/* Training maths: volume, hard sets, 1RM, records, progression, coach, level. No DOM in here. */
+(function () {
+  const GT = window.GT, { D, S, sum, mean, median, clamp } = GT;
+
+  /* ---------- Exercise lookup ---------- */
+  let exMap = null, exN = -1;
+  GT.allEx = () => GT.memo('allEx', () => window.GT_EXERCISES.concat(S.customEx || []));
+  GT.ex = function (id) {
+    const n = (S.customEx || []).length;
+    if (!exMap || exN !== n) { exMap = new Map(window.GT_EXERCISES.concat(S.customEx || []).map((e) => [e.id, e])); exN = n; }
+    return exMap.get(id) || { id, n: 'Deleted exercise', p: [], s: [], eq: 'Other', k: 'lift', m: 'i', h: 2, img: 0, gone: 1 };
+  };
+  const exText = new Map();
+  GT.searchEx = function (q, f = {}) {
+    const words = GT.norm(q || '').split(' ').filter(Boolean);
+    const out = [];
+    for (const e of GT.allEx()) {
+      if (e.hidden) continue;
+      if (f.muscle && !e.p.includes(f.muscle) && !(f.sec && e.s.includes(f.muscle))) continue;
+      if (f.eq && e.eq !== f.eq) continue;
+      if (f.kind === 'lift' ? ['stretch', 'cardio'].includes(e.k) : f.kind && e.k !== f.kind) continue;
+      let t = exText.get(e.id);
+      if (!t) exText.set(e.id, t = [GT.norm(e.n), GT.norm((e.a || '') + ' ' + e.eq + ' ' + e.p.map((m) => GT.MUSCLES[m]).join(' '))]);
+      let sc = e.h * 4 + (e.img ? 1 : 0) + (GT.STD[e.id] ? 8 : 0), ok = true;
+      for (const w of words) {
+        if ((' ' + t[0]).includes(' ' + w)) sc += 12; else if ((' ' + t[1]).includes(' ' + w)) sc += 7; else if (t[0].includes(w)) sc += 4; else { ok = false; break; }
+      }
+      if (!ok) continue;
+      if (words.length) { sc -= t[0].length * 0.12; if (t[0].startsWith(words.join(' '))) sc += 3; }
+      sc += Math.min(8, (GT.useCount()[e.id] || 0) * 1.5);
+      out.push([sc, e]);
+    }
+    return out.sort((a, b) => b[0] - a[0] || (a[1].n < b[1].n ? -1 : 1)).map((x) => x[1]);
+  };
+  GT.useCount = () => GT.memo('useCount', () => { const c = {}; S.workouts.forEach((w) => w.items.forEach((i) => { c[i.ex] = (c[i.ex] || 0) + 1; })); return c; });
+
+  /* ---------- Body weight on a date ---------- */
+  GT.bwAt = function (day) {
+    const w = S.weights; let best = null;
+    for (const x of w) if (x.d <= day && (!best || x.d > best.d)) best = x;
+    return (best || w[0] || {}).kg || (S.profile && S.profile.kg) || 75;
+  };
+  GT.age = () => S.profile && S.profile.birth ? Math.max(14, Math.floor(D.diff(D.key(), S.profile.birth) / 365.25)) : 25;
+  GT.sex = () => (S.profile && S.profile.sex) || 'm';
+
+  /* ---------- One set ---------- */
+  /* load used for 1RM: one dumbbell, or body weight + extra */
+  GT.liftLoad = (ex, set, bw) => { const w = set.kg || 0; return ex.as ? Math.max(0, bw - w) : ex.bw ? ex.bw * bw + w : w; };
+  GT.setVolume = function (ex, set, bw) { // reps x kg actually moved
+    if (set.t === 'W' || ex.t || !set.reps) return 0;
+    return GT.liftLoad(ex, set, bw) * (ex.x2 ? 2 : 1) * set.reps * (ex.u ? 2 : 1);
+  };
+  /* how much of a "hard set" it counts as */
+  GT.hardSet = function (ex, set) {
+    if (set.t === 'W' || ['stretch', 'cardio'].includes(ex.k) || ex.h === 1) return 0;
+    if (!set.reps) return 0;
+    let v = ex.k === 'plyo' || ex.k === 'olympic' || ex.k === 'strongman' || ex.t === 'dist' ? 0.5 : 1;
+    if (set.t === 'D') v *= 0.5;
+    if (set.rir != null && set.rir >= 5) v *= 0.5;
+    if (!ex.t && (set.reps < 4 || set.reps > 35)) v *= 0.5;
+    return v;
+  };
+  GT.e1rm = function (load, reps, rir) {
+    if (!load || !reps) return 0;
+    const r = reps + (rir != null ? Math.min(rir, 4) : 0);
+    if (r <= 1) return load;
+    if (r > 15) return 0;
+    const ep = load * (1 + r / 30), br = load * 36 / (37 - r);
+    return r <= 10 ? (ep + br) / 2 : ep;
+  };
+  /* estimated 1RM of a logged set; pointless for light body-weight moves such as leg raises */
+  GT.orm = (ex, set, bw) => ex.t || (ex.bw && ex.bw < 0.6) ? 0 : GT.e1rm(GT.liftLoad(ex, set, bw), set.reps, set.rir);
+  GT.done = (it) => it.sets.filter((s) => s.done && s.reps);
+
+  /* ---------- One workout ---------- */
+  GT.wStats = function (w) {
+    const day = w.d, bw = w.bw || GT.bwAt(day), mus = {}, direct = {};
+    let vol = 0, sets = 0, reps = 0, hard = 0, top = 0;
+    for (const it of w.items) {
+      const ex = GT.ex(it.ex);
+      for (const st of GT.done(it)) {
+        if (st.t === 'W') continue;
+        const hs = GT.hardSet(ex, st); vol += GT.setVolume(ex, st, bw); sets++;
+        if (!ex.t) { reps += st.reps * (ex.u ? 2 : 1); top = Math.max(top, GT.liftLoad(ex, st, bw)); }
+        hard += hs;
+        ex.p.forEach((m) => { mus[m] = (mus[m] || 0) + hs; direct[m] = (direct[m] || 0) + hs; });
+        ex.s.forEach((m) => { mus[m] = (mus[m] || 0) + hs * 0.5; });
+      }
+    }
+    return { vol, sets, reps, hard, top, mus, direct, min: w.end ? Math.round((w.end - w.start) / 6e4) : 0 };
+  };
+  GT.stats = (w) => GT.memo('ws' + w.id, () => GT.wStats(w));
+
+  /* ---------- Volume zones and gauge ---------- */
+  GT.expFactor = () => ({ new: 0.7, some: 0.9, trained: 1 }[(S.profile && S.profile.exp) || 'some']);
+  GT.zones = function (m, kind) {
+    const z = kind === 'week' ? GT.WEEK_ZONES : GT.SESSION_ZONES;
+    let f = GT.expFactor();
+    if (m && !GT.MAIN_MUSCLES.includes(m)) f *= 0.6; // small or mostly indirect muscles need less
+    if (m) f *= GT.personalFactor(m).f;
+    return { low: z.low * f, optLow: z.optLow * f, optHigh: z.optHigh * Math.max(f, 0.6), high: z.high * Math.max(f, 0.65) };
+  };
+  /* sets -> 0..100 on the dial; 36..64 is the green part */
+  GT.gaugePos = function (v, z) {
+    const pts = [[0, 0], [z.low, 18], [z.optLow, 36], [z.optHigh, 64], [z.high, 82], [z.high * 1.4, 100]];
+    for (let i = 1; i < pts.length; i++) if (v <= pts[i][0]) { const [a, pa] = pts[i - 1], [b, pb] = pts[i]; return pa + (pb - pa) * (v - a) / (b - a || 1); }
+    return 100;
+  };
+  GT.zoneOf = (p) => p < 18 ? 0 : p < 36 ? 1 : p <= 64 ? 2 : p <= 82 ? 3 : 4;
+  GT.ZONE = ['Very low', 'Low', 'Optimal', 'High', 'Very high'];
+  GT.ZONE_CSS = ['var(--bad)', 'var(--warn)', 'var(--good)', 'var(--warn)', 'var(--bad)'];
+  /* needle for a set of muscles: average position, weighted by the sets done directly */
+  GT.dial = function (sets, direct, kind) {
+    let a = 0, b = 0; const rows = [];
+    for (const m in sets) {
+      const p = GT.gaugePos(sets[m], GT.zones(m, kind));
+      if (direct[m] >= 1) { a += p * direct[m]; b += direct[m]; }
+      rows.push({ m, v: sets[m], p, direct: direct[m] || 0 });
+    }
+    rows.sort((x, y) => y.direct - x.direct || y.v - x.v);
+    const pos = b ? a / b : 0;
+    return { pos, zone: GT.zoneOf(pos), rows, any: b > 0 };
+  };
+  GT.sessionDial = (w) => { const s = GT.wStats(w); return Object.assign(GT.dial(s.mus, s.direct, 'session'), { s }); };
+
+  /* ---------- Weekly sets per muscle ---------- */
+  GT.musBetween = (from, to) => GT.memo('mb' + from + to, () => {
+    const mus = {}, direct = {};
+    S.workouts.forEach((w) => { if (w.d >= from && w.d <= to) { const s = GT.stats(w); for (const m in s.mus) mus[m] = (mus[m] || 0) + s.mus[m]; for (const m in s.direct) direct[m] = (direct[m] || 0) + s.direct[m]; } });
+    return { mus, direct };
+  });
+  GT.firstDay = () => GT.memo('first', () => S.workouts.reduce((a, w) => (!a || w.d < a ? w.d : a), null));
+  /* average weekly sets over the last 28 days (shorter if you just started) */
+  GT.weeklyAvg = (end = D.key()) => GT.memo('wa' + end, () => {
+    const f = GT.firstDay(); if (!f) return { mus: {}, direct: {}, weeks: 0 };
+    const weeks = clamp((D.diff(end, f) + 1) / 7, 1, 4), { mus, direct } = GT.musBetween(D.add(end, -27), end);
+    const a = {}, b = {}; for (const m in mus) a[m] = mus[m] / weeks; for (const m in direct) b[m] = direct[m] / weeks;
+    return { mus: a, direct: b, weeks };
+  });
+  GT.thisWeek = () => { const d = D.key(); return GT.musBetween(D.week(d), d); };
+
+  /* ---------- Exercise history ---------- */
+  GT.hist = (id) => GT.memo('h' + id, () => {
+    const out = [], ex = GT.ex(id);
+    for (const w of [...S.workouts].sort((a, b) => a.start - b.start)) {
+      const its = w.items.filter((i) => i.ex === id); if (!its.length) continue;
+      const bw = w.bw || GT.bwAt(w.d), sets = its.flatMap(GT.done).filter((s) => s.t !== 'W'); if (!sets.length) continue;
+      const e = { d: w.d, w: w.id, sets, vol: 0, hard: 0, best: 0, top: 0, topReps: 0, reps: 0, note: its[0].note };
+      for (const s of sets) {
+        e.vol += GT.setVolume(ex, s, bw); e.hard += GT.hardSet(ex, s); e.reps += s.reps;
+        if (s.t !== 'D') e.best = Math.max(e.best, GT.orm(ex, s, bw));
+        if ((s.kg || 0) > e.top) { e.top = s.kg || 0; e.topReps = s.reps; } else if ((s.kg || 0) === e.top) e.topReps = Math.max(e.topReps, s.reps);
+      }
+      out.push(e);
+    }
+    return out;
+  });
+  GT.bestE = (id, days) => { const from = days ? D.add(D.key(), -days) : ''; return GT.hist(id).filter((h) => h.d >= from).reduce((a, h) => h.best > (a ? a.best : 0) ? h : a, null); };
+
+  /* records a set would break. before = history without the current workout */
+  GT.prFor = function (id, set, bw, before) {
+    const ex = GT.ex(id); if (set.t === 'W' || set.t === 'D' || !set.reps || !before.length) return [];
+    if (ex.t) { const m = Math.max(...before.flatMap((h) => h.sets.map((s) => s.reps))); return set.reps > m ? ['longest'] : []; }
+    const all = before.flatMap((h) => h.sets), out = [], kg = set.kg || 0;
+    const e = GT.orm(ex, set, bw);
+    if (!ex.as && kg > Math.max(...all.map((s) => s.kg || 0))) out.push('weight');
+    if (e && e > Math.max(...before.map((h) => h.best)) * 1.002) out.push('1RM');
+    const same = all.filter((s) => ex.as ? (s.kg || 0) <= kg : (s.kg || 0) >= kg);
+    if (same.length && set.reps > Math.max(...same.map((s) => s.reps)) && !out.length) out.push('reps');
+    return out;
+  };
+  GT.workoutPRs = function (w) {
+    const out = [];
+    for (const it of w.items) {
+      const before = GT.hist(it.ex).filter((h) => h.w !== w.id && (h.d < w.d || (h.d === w.d && h.w < w.id))), bw = w.bw || GT.bwAt(w.d);
+      const got = {}; GT.done(it).forEach((s) => GT.prFor(it.ex, s, bw, before).forEach((k) => {
+        const e = GT.orm(GT.ex(it.ex), s, bw); if (!got[k] || e > got[k].e) got[k] = { s, e };
+      }));
+      for (const k in got) out.push({ ex: it.ex, k, s: got[k].s, e: got[k].e });
+    }
+    return out;
+  };
+
+  /* ---------- Next target (double progression) ---------- */
+  const BIG = ['squat', 'hinge'];
+  GT.step = function (ex) {
+    const std = GT.STD[ex.id], big = std && BIG.includes(std[2]);
+    if (ex.eq === 'Dumbbell') return ex.m === 'c' ? 2 : 1;
+    if (ex.bw) return 2.5;
+    if (ex.m === 'i') return 2.5;
+    return big ? 5 : 2.5;
+  };
+  GT.nextTarget = function (id, lo = 8, hi = 12, nsets = 3, ready = null) {
+    const ex = GT.ex(id), h = GT.hist(id); if (!h.length || ex.t) return null;
+    const last = h[h.length - 1], work = last.sets.filter((s) => s.t === 'N' || s.t === 'F' || !s.t); if (!work.length) return null;
+    const kg = Math.max(...work.map((s) => s.kg || 0)), at = work.filter((s) => (s.kg || 0) === kg), minR = Math.min(...at.map((s) => s.reps)), maxR = Math.max(...at.map((s) => s.reps));
+    const st = GT.step(ex), dir = ex.as ? -1 : 1; let t;
+    if (minR >= hi && at.length >= Math.min(2, nsets)) t = { kg: Math.max(0, kg + dir * st), reps: lo, why: `You hit ${hi}+ reps on every set, so add weight.`, up: 1 };
+    else if (maxR < lo && h.length > 1 && Math.max(...h[h.length - 2].sets.map((s) => s.reps)) < lo) t = { kg: GT.round(kg * 0.925, st), reps: hi - 2, why: `Two sessions below ${lo} reps. Drop a little and build back up.`, down: 1 };
+    else t = { kg, reps: Math.min(hi, minR + 1), why: `Same weight, one more rep on your weakest set (${minR} last time).` };
+    const dl = GT.deloadOn();
+    if (dl) t = { kg: GT.round(kg * 0.9, st), reps: lo, why: 'Deload week: about 10% lighter, half the sets, nothing near failure.', down: 1 };
+    else if (ready != null && ready < 40 && t.up) t = { kg, reps: lo, why: 'Low readiness today. Keep the weight and leave 2-3 reps in reserve.' };
+    else if (ready != null && ready < 30) t = { kg: GT.round(kg * 0.9, st), reps: lo, why: 'Very low readiness. Go about 10% lighter and skip the last set.', down: 1 };
+    return t;
+  };
+  GT.deloadOn = () => S.settings.deload && D.key() <= S.settings.deload;
+
+  /* ---------- Warm-up and plates ---------- */
+  GT.warmups = function (kg, ex) {
+    const bar = ex.eq === 'Barbell' ? S.settings.bar : 0, st = ex.eq === 'Dumbbell' ? 2 : 2.5;
+    const raw = kg < 30 ? [[0.6, 8]] : kg < 60 ? [[0.5, 8], [0.75, 4]] : [[0.4, 8], [0.6, 5], [0.8, 3]];
+    const out = []; raw.forEach(([f, r]) => { const w = Math.max(bar, GT.round(kg * f, st)); if (w < kg && !out.some((o) => o.kg === w)) out.push({ kg: w, reps: r }); });
+    if (bar && kg > 80 && out[0].kg > bar) out.unshift({ kg: bar, reps: 10 });
+    return out;
+  };
+  GT.plates = function (kg, bar = S.settings.bar, have = S.settings.plates) {
+    let side = (kg - bar) / 2; const out = [];
+    if (side < 0) return { out, rest: kg - bar };
+    for (const p of [...have].sort((a, b) => b - a)) while (side >= p - 1e-9) { out.push(p); side -= p; }
+    return { out, rest: side * 2 };
+  };
+
+  /* ---------- Strength standards ---------- */
+  GT.stdFor = function (id, bw) {
+    const st = GT.STD[id]; if (!st) return null;
+    const f = GT.sex() === 'f', ref = f ? 62 : 80, age = GT.age();
+    let v = st[f ? 1 : 0] * ref * Math.pow(bw / ref, 0.67);
+    if (age > 35) v *= 1 - 0.0065 * Math.min(45, age - 35); else if (age < 18) v *= 0.92;
+    return v; // in the same unit as liftLoad
+  };
+  GT.xScore = function (x, steps = GT.STRENGTH_STEPS) { // 0..100, each level is 12.5 wide
+    if (x <= 0) return 0; let prev = 0;
+    for (let i = 0; i < steps.length; i++) { if (x < steps[i]) return 12.5 * (i + (x - prev) / (steps[i] - prev)); prev = steps[i]; }
+    return Math.min(100, 87.5 + 12.5 * (x - prev) / (prev * 0.25));
+  };
+  GT.levelOf = (score) => clamp(Math.floor(score / 12.5 + 1e-9), 0, 7);
+
+  /* every rated lift: best from workouts and from manual records */
+  GT.lifts = (days) => GT.memo('lifts' + (days || 0), () => {
+    const out = {}, from = days ? D.add(D.key(), -days) : '';
+    const put = (ex, e, bw, d, manual) => { const std = GT.stdFor(ex, bw); if (!std || !e || d < from) return; const x = e / std; if (!out[ex] || x > out[ex].x) out[ex] = { ex, e, x, bw, d, score: GT.xScore(x), manual, pat: GT.STD[ex][2] }; };
+    Object.keys(GT.useCount()).forEach((id) => { if (GT.STD[id]) GT.hist(id).forEach((h) => put(id, h.best, GT.bwAt(h.d), h.d)); });
+    S.records.filter((r) => r.type === 'lift').forEach((r) => { const bw = r.bw || GT.bwAt(r.d); put(r.ex, GT.e1rm(GT.liftLoad(GT.ex(r.ex), r, bw), r.reps), bw, r.d, true); });
+    return Object.values(out).sort((a, b) => b.score - a.score);
+  });
+
+  /* ---------- Cardio ---------- */
+  const pctMax = (t) => 0.8 + 0.1894393 * Math.exp(-0.012778 * t) + 0.2989558 * Math.exp(-0.1932605 * t); // Daniels & Gilbert: share of VO2max you can hold for t minutes
+  GT.cardioCalc = function (c, kg = GT.bwAt(c.d || D.key())) {
+    const a = GT.CARDIO[c.type] || {}, min = c.min || a.fixedMin || 0; let vo2 = null, max = null, watts = c.watts || null, est = '';
+    const km = c.km || (c.type === 'incline' && c.kmh ? c.kmh * min / 60 : c.m ? (c.type === 'sprint' ? c.m * (c.reps || 1) : c.m) / 1000 : 0);
+    const v = min && km ? km * 1000 / min : 0, G = (c.incline || 0) / 100;
+    if (c.type === 'run' && v) { vo2 = -4.6 + 0.182258 * v + 0.000104 * v * v; if (min >= 4 && km >= 1) max = vo2 / pctMax(min); }
+    else if (c.type === 'cooper' && v) { vo2 = -4.6 + 0.182258 * v + 0.000104 * v * v; max = (km * 1000 - 504.9) / 44.73; }
+    else if ((c.type === 'treadmill' || c.type === 'incline') && v) { vo2 = v > 125 ? 0.2 * v + 0.9 * v * G + 3.5 : 0.1 * v + 1.8 * v * G + 3.5; if (min >= 5) max = vo2 / pctMax(min); }
+    else if (c.type === 'cycle' || c.type === 'bike') {
+      if (!watts && c.type === 'cycle' && v) { const ms = v / 60; watts = (0.5 * 1.2 * 0.36 * ms ** 3 + 0.005 * (kg + 9) * 9.81 * ms) / 0.97; est = 'Power estimated for a flat road without wind.'; }
+      if (watts) { vo2 = 10.8 * watts / kg + 7; if (min >= 5) max = vo2 / pctMax(min); }
+    } else if (c.type === 'row' && c.m && min) { const w = 2.8 / Math.pow(min * 60 / c.m, 3); watts = Math.round(w); vo2 = (w * 4 * 0.8604 + 300) / 60 / 5 * 1000 / kg; if (min >= 5) max = vo2 / pctMax(min); }
+    const active = c.type === 'sprint' ? min * 0.55 : min;
+    const kcal = Math.round(vo2 ? vo2 * kg / 1000 * 5 * min : (a.met || 5) * 3.5 * kg / 200 * active);
+    return { km, pace: km && min ? min / km : null, kmh: min ? km / min * 60 : null, vo2, max: max && max > 10 && max < 95 ? max : null, watts, kcal, est };
+  };
+  GT.aerobicSteps = function () {
+    const i = clamp(Math.floor(GT.age() / 10) - 2, 0, 5), p = GT.VO2[GT.sex()][i];
+    return [p[1], p[2], p[3], p[4], p[5], p[6], p[6] + (p[6] - p[5]) * 1.2];
+  };
+  GT.aeroScore = (v) => { const st = GT.aerobicSteps(); if (v < st[0]) return Math.max(0, 12.5 * (v - st[0] * 0.5) / (st[0] * 0.5)); return GT.xScore(v, st); };
+  GT.sprint100 = function (m, sec) { // rough 100 m equivalent
+    if (!m || !sec) return null; const k = { 30: 2.9, 40: 2.25, 50: 1.83, 60: 1.54, 80: 1.2, 100: 1, 150: 0.65, 200: 0.48, 300: 0.305, 400: 0.212 };
+    const near = Object.keys(k).map(Number).reduce((a, b) => Math.abs(b - m) < Math.abs(a - m) ? b : a); return sec * k[near] * near / m;
+  };
+  GT.sprintScore = (t) => { const st = GT.SPRINT_STEPS[GT.sex()]; let prev = st[0] * 1.35; if (t >= prev) return 0; for (let i = 0; i < 7; i++) { if (t > st[i]) return 12.5 * (i + (prev - t) / (prev - st[i])); prev = st[i]; } return Math.min(100, 87.5 + 12.5 * (prev - t) / 0.7); };
+  /* minutes needed for a distance at a given VO2max */
+  GT.timeFor = function (km, vmax) { let lo = km * 2, hi = km * 15; for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2, v = km * 1000 / t, need = (-4.6 + 0.182258 * v + 0.000104 * v * v) / pctMax(t); if (need > vmax) lo = t; else hi = t; } return (lo + hi) / 2; };
+
+  GT.aerobicBest = () => GT.memo('aero', () => {
+    const all = S.cardio.concat(S.records.filter((r) => r.type === 'aero').map((r) => ({ ...r, type: r.act, rec: true })));
+    let best = null; all.forEach((c) => { const r = GT.cardioCalc(c); if (r.max && (!best || r.max > best.max)) best = { max: r.max, c, r }; }); return best;
+  });
+  GT.sprintBest = () => GT.memo('sprintb', () => {
+    let b = null; S.cardio.filter((c) => c.type === 'sprint' && c.best).concat(S.records.filter((r) => r.type === 'sprint')).forEach((c) => { const t = GT.sprint100(c.m, c.best); if (t && (!b || t < b.t)) b = { t, c }; }); return b;
+  });
+
+  /* ---------- Level: 60% anaerobic (strength and sprint records), 40% aerobic ---------- */
+  GT.level = () => GT.memo('level', () => {
+    const pats = {}; GT.lifts().forEach((l) => { if (l.pat && (!pats[l.pat] || l.score > pats[l.pat].score)) pats[l.pat] = l; });
+    const sp = GT.sprintBest(); if (sp) pats.sprint = { score: GT.sprintScore(sp.t), sprint: sp, pat: 'sprint' };
+    const list = Object.values(pats), nLift = list.filter((p) => p.pat !== 'sprint').length;
+    const an = list.length ? mean(list.map((p) => p.score)) : null;
+    const ab = GT.aerobicBest(), ae = ab ? GT.aeroScore(ab.max) : null;
+    const total = an != null && ae != null ? an * 0.6 + ae * 0.4 : an != null ? an : ae;
+    const missing = []; if (nLift < 3) missing.push(`${3 - nLift} more lift ${3 - nLift === 1 ? 'pattern' : 'patterns'}`); if (ae == null) missing.push('one run, ride or row');
+    return { pats, an, ae, ab, total, idx: total == null ? null : GT.levelOf(total), anIdx: an == null ? null : GT.levelOf(an), aeIdx: ae == null ? null : GT.levelOf(ae), provisional: missing.length > 0, missing };
+  });
+  /* what it takes to reach the next level in each pattern */
+  GT.nextSteps = function () {
+    const L = GT.level(), out = [], bw = GT.bwAt(D.key());
+    for (const p in L.pats) {
+      const q = L.pats[p], i = GT.levelOf(q.score); if (i >= 7) continue;
+      if (p === 'sprint') out.push({ p, i, text: `100 m in ${GT.fmt(GT.SPRINT_STEPS[GT.sex()][i], 1)} s`, now: `${GT.fmt(q.sprint.t, 1)} s`, gap: 1 - GT.SPRINT_STEPS[GT.sex()][i] / q.sprint.t });
+      else { const ex = GT.ex(q.ex), need = GT.stdFor(q.ex, bw) * GT.STRENGTH_STEPS[i], add = ex.bw ? ex.bw * bw : 0; out.push({ p, i, ex: q.ex, text: ex.bw ? `${ex.n} with ${need - add >= 0 ? '+' : ''}${GT.fmt(need - add, 1)} kg for 1 rep` : `${ex.n} 1RM of ${GT.fmt(need, 1)} kg${ex.x2 ? ' per dumbbell' : ''}`, now: ex.bw ? `${q.e - ex.bw * q.bw >= 0 ? '+' : ''}${GT.fmt(q.e - ex.bw * q.bw, 1)} kg` : `${GT.fmt(q.e, 1)} kg`, gap: need / q.e - 1 }); }
+    }
+    if (L.ab) { const i = GT.levelOf(L.ae); if (i < 7) { const need = GT.aerobicSteps()[i]; out.push({ p: 'aerobic', i, text: `5 km in ${GT.mmss(GT.timeFor(5, need) * 60)}`, now: `VO2max ${GT.fmt(L.ab.max, 1)}`, gap: need / L.ab.max - 1 }); } }
+    return out.sort((a, b) => a.gap - b.gap);
+  };
+
+  /* ---------- Plateau, balance, muscle status ---------- */
+  GT.plateau = (id) => GT.memo('pl' + id, () => {
+    const from = D.add(D.key(), -70), h = GT.hist(id).filter((x) => x.d >= from && x.best); if (h.length < 6) return null;
+    if (D.diff(D.key(), h[h.length - 1].d) > 21) return null;
+    const last = h.slice(-4), prev = h.slice(0, -4), b = Math.max(...prev.map((x) => x.best)), l = Math.max(...last.map((x) => x.best));
+    const sl = GT.slope(h.map((x) => [D.diff(x.d, h[0].d), x.best])) * 28 / b * 100; // % per 4 weeks
+    return D.diff(last[3].d, last[0].d) >= 14 && l <= b * 1.005 && sl < 0.6 && (GT.trend(id) || 0) < 0.6 ? { id, since: prev.reduce((a, x) => x.best === b ? x.d : a, prev[0].d), best: b } : null;
+  });
+  GT.activeLifts = () => GT.memo('active', () => { const from = D.add(D.key(), -42), c = {}; S.workouts.forEach((w) => { if (w.d >= from) w.items.forEach((i) => { c[i.ex] = (c[i.ex] || 0) + 1; }); }); return Object.entries(c).sort((a, b) => b[1] - a[1]).map((x) => x[0]); });
+  GT.trend = (id, days = 56) => GT.memo('tr' + id + days, () => { const from = D.add(D.key(), -days), h = GT.hist(id).filter((x) => x.d >= from && x.best); if (h.length < 4) return null; const a = mean(h.slice(0, 2).map((x) => x.best)); return GT.slope(h.map((x) => [D.diff(x.d, h[0].d), x.best])) * 28 / a * 100; }); // % per 4 weeks
+
+  /* learns from your own history: do weeks with more sets give you faster progress? */
+  GT.personalFactor = (m) => GT.memo('pf' + m, () => {
+    const none = { f: 1, n: 0 }, first = GT.firstDay(); if (!first || !S.settings || S.settings.personal === false) return none;
+    const t0 = D.week(D.key()), weeks = Math.floor(D.diff(t0, first) / 7); if (weeks < 10) return none;
+    const ids = Object.keys(GT.useCount()).filter((id) => GT.ex(id).p[0] === m && !GT.ex(id).t); if (!ids.length) return none;
+    const win = [];
+    for (let k = 0; k + 4 <= Math.min(weeks, 52); k += 2) {
+      const from = D.add(t0, -7 * (k + 4)), to = D.add(t0, -7 * k - 1), sl = [];
+      ids.forEach((id) => { const h = GT.hist(id).filter((x) => x.d >= from && x.d <= to && x.best); if (h.length >= 3) sl.push(GT.slope(h.map((x) => [D.diff(x.d, from), x.best])) * 28 / h[0].best * 100); });
+      if (sl.length) { const b = GT.S.workouts.filter((w) => w.d >= from && w.d <= to).reduce((s, w) => s + (GT.stats(w).mus[m] || 0), 0) / 4; win.push([b, mean(sl)]); }
+    }
+    if (win.length < 5) return none;
+    const xs = win.map((w) => w[0]), spread = Math.max(...xs) - Math.min(...xs); if (spread < 3) return none;
+    const mx = mean(xs), my = mean(win.map((w) => w[1])), sx = Math.sqrt(sum(win, (w) => (w[0] - mx) ** 2)), sy = Math.sqrt(sum(win, (w) => (w[1] - my) ** 2));
+    if (!sx || !sy) return none; const r = sum(win, (w) => (w[0] - mx) * (w[1] - my)) / sx / sy;
+    if (Math.abs(r) < 0.3) return { f: 1, n: win.length, r };
+    return { f: 1 + 0.25 * r * Math.min(1, win.length / 16), n: win.length, r };
+  });
+
+  GT.muscles = () => GT.memo('muscles', () => {
+    const wa = GT.weeklyAvg(), lifts = GT.lifts(120), str = {};
+    lifts.forEach((l) => { const e = GT.ex(l.ex); e.p.forEach((m) => { if (!str[m] || l.score > str[m].score) str[m] = l; }); });
+    const keys = Object.keys(str), med = keys.length >= 4 ? median(keys.map((m) => str[m].score)) : null, out = {};
+    for (const m in GT.MUSCLES) {
+      const z = GT.zones(m, 'week'), v = wa.mus[m] || 0, pos = GT.gaugePos(v, z), zone = GT.zoneOf(pos), main = GT.MAIN_MUSCLES.includes(m), gap = med != null && str[m] ? str[m].score - med : null;
+      const tr = GT.activeLifts().filter((id) => GT.ex(id).p.includes(m)).map((id) => GT.trend(id)).filter((x) => x != null);
+      let st = 'ok'; if (!wa.weeks || (!v && !main)) st = 'none'; else if (gap != null && gap <= (main ? -8 : -13)) st = 'lag'; else if (zone < 2 && (main || v > 0)) st = 'low'; else if (zone > 3) st = 'high'; else if (gap != null && gap >= 8) st = 'strong';
+      out[m] = { m, v, direct: wa.direct[m] || 0, z, pos, zone, gap, lift: str[m], trend: tr.length ? mean(tr) : null, st, main };
+    }
+    return out;
+  });
+  GT.STATUS = { lag: 'Lagging', low: 'Needs volume', high: 'Too much volume', strong: 'Strong point', ok: 'On track', none: 'No data' };
+
+  GT.balance = () => GT.memo('balance', () => {
+    const wa = GT.weeklyAvg().mus, L = {}; GT.lifts(180).forEach((l) => { if (l.pat && (!L[l.pat] || l.score > L[l.pat].score)) L[l.pat] = l; });
+    const r = (a, b) => b ? a / b : null, g = (...k) => sum(k, (m) => wa[m] || 0);
+    return [
+      { n: 'Push vs pull', a: 'Push sets', b: 'Pull sets', va: g('chest', 'frontdelt', 'triceps'), vb: g('lats', 'upperback', 'reardelt', 'biceps'), lo: 0.6, hi: 1.1, low: 'You pull far more than you push.', high: 'You push more than you pull. Add rows, pulldowns or rear delt work.' },
+      { n: 'Quads vs hamstrings', a: 'Quad sets', b: 'Hamstring sets', va: g('quads'), vb: g('hams'), lo: 0.7, hi: 1.6, low: 'Hamstrings get more work than quads.', high: 'Quads get much more work than hamstrings. Add leg curls or Romanian deadlifts.' },
+      { n: 'Upper vs lower', a: 'Upper-body sets', b: 'Lower-body sets', va: g('chest', 'lats', 'upperback', 'sidedelt', 'reardelt', 'frontdelt', 'biceps', 'triceps'), vb: g('quads', 'hams', 'glutes', 'calves'), lo: 1, hi: 3.2, low: 'Lower body dominates your week.', high: 'Lower body gets a small share of your week.' }
+    ].map((x) => { x.r = r(x.va, x.vb); x.ok = x.r != null && x.r >= x.lo && x.r <= x.hi; x.msg = x.r == null ? null : x.r < x.lo ? x.low : x.r > x.hi ? x.high : 'Balanced.'; return x; });
+  });
+
+  /* ---------- Readiness from the daily check-in ---------- */
+  GT.readiness = function (day = D.key()) {
+    const c = S.checkins[day]; if (!c) return null;
+    const sl = clamp((c.sleep - 3) / 5, 0, 1) * 100, sc = (v, inv) => ((inv ? 6 - v : v) - 1) / 4 * 100;
+    return Math.round(0.35 * sl + 0.25 * sc(c.energy) + 0.25 * sc(c.sore, true) + 0.15 * sc(c.stress, true));
+  };
+
+  /* ---------- Coach ---------- */
+  GT.alternatives = function (id, n = 6, eqOther = false) {
+    const e = GT.ex(id); if (!e.p.length) return [];
+    return GT.allEx().filter((x) => x.id !== id && !x.hidden && x.k === 'lift' && x.p.includes(e.p[0]) && (!eqOther || x.eq !== e.eq))
+      .map((x) => [x.h * 3 + (x.m === e.m ? 5 : 0) + (x.p[0] === e.p[0] ? 3 : 0) + sum(x.p, (m) => e.p.includes(m) ? 1 : -1) + sum(x.s, (m) => e.s.includes(m) ? 0.5 : 0) + (x.img ? 1 : 0) + Math.min(3, GT.useCount()[x.id] || 0) - (x.eq === e.eq ? 2 : 0), x])
+      .sort((a, b) => b[0] - a[0]).slice(0, n).map((a) => a[1]);
+  };
+  GT.swapFor = function (id) { // a better exercise for growth, with the reason
+    const e = GT.ex(id), sw = GT.SWAPS[id], act = GT.activeLifts();
+    if (sw) return act.includes(sw[0]) ? null : { to: sw[0], why: GT.SWAP_WHY[sw[1]], ref: sw[1] };
+    if (e.k !== 'lift' || e.h > 2 || e.t) return null;
+    const to = (GT.BEST[e.p[0]] || []).find((x) => !act.includes(x) && GT.ex(x).m === e.m) || (GT.BEST[e.p[0]] || []).find((x) => !act.includes(x));
+    return to ? { to, why: 'It is more stable and easier to load and push close to failure. This is a reasoned pick, not a result from a direct trial.' } : null;
+  };
+  GT.coach = () => GT.memo('coach', () => {
+    const out = [], M = GT.muscles(), wa = GT.weeklyAvg(), add = (pr, id, kind, title, text, act) => out.push({ pr, id, kind, title, text, act });
+    if (!S.workouts.length) return out;
+    const weeks = wa.weeks, pickFor = (m) => { const act = GT.activeLifts(); return (GT.BEST[m] || []).find((x) => !act.includes(x)) || (GT.BEST[m] || [])[0]; };
+    const enough = D.diff(D.key(), GT.firstDay()) >= 6;
+    if (enough) for (const m in M) {
+      const q = M[m], name = GT.MUSCLES[m], need = Math.max(1, Math.round(q.z.optLow - q.v)), ex = pickFor(m);
+      if (q.st === 'lag') {
+        if (q.zone < 2) add(90 - q.gap, 'lag' + m, 'bad', `${name} are lagging`, `Your ${GT.ex(q.lift.ex).n} sits well below your other lifts for your body weight, and you average only ${GT.fmt(q.v, 1)} hard sets a week. Add about ${need} sets.`, { ex, label: 'See ' + GT.ex(ex).n });
+        else add(78 - q.gap, 'lag' + m, 'warn', `${name} are lagging`, `Your ${GT.ex(q.lift.ex).n} sits well below your other lifts, though volume is fine (${GT.fmt(q.v, 1)} sets a week). Train them first in the session, take sets to 0-2 reps in reserve, or change the exercise.`, { ex, label: 'Try ' + GT.ex(ex).n });
+      } else if (q.st === 'low' && q.main) add(60 + (q.z.optLow - q.v) * 2 + (q.zone === 0 ? 6 : 0), 'low' + m, q.zone === 0 ? 'bad' : 'warn', `${name} need more volume`, `${GT.fmt(q.v, 1)} hard sets a week on average. Growth is better from about ${GT.fmt(q.z.optLow)} up. Add ${need} ${need === 1 ? 'set' : 'sets'}, for example ${GT.ex(ex).n}.`, { ex, label: 'See ' + GT.ex(ex).n });
+      else if (q.st === 'high') add(58, 'high' + m, 'warn', `${name} get more than they can use`, `${GT.fmt(q.v, 1)} hard sets a week. Past about ${GT.fmt(q.z.high)} sets, studies find no measurable extra growth. Move a few sets to a lagging muscle.`);
+    }
+    const pl = GT.activeLifts().map(GT.plateau).filter(Boolean);
+    const rd = []; for (let i = 0; i < 7; i++) { const r = GT.readiness(D.add(D.key(), -i)); if (r != null) rd.push(r); }
+    if (!GT.deloadOn() && (pl.length >= 3 || (pl.length >= 2 && rd.length >= 3 && mean(rd) < 50))) add(95, 'deload', 'bad', 'Time for a deload week', `${pl.length} lifts have stalled${rd.length >= 3 && mean(rd) < 50 ? ' and your readiness is low' : ''}. One week with half the sets and about 10% less weight lets fatigue drop.`, { deload: true, label: 'Start deload week' });
+    pl.slice(0, 3).forEach((p) => {
+      const e = GT.ex(p.id), q = M[e.p[0]], sw = GT.swapFor(p.id), act = GT.activeLifts(), alt = sw ? sw.to : (GT.alternatives(p.id, 12).find((x) => !act.includes(x.id) && x.m === e.m) || GT.alternatives(p.id, 1)[0] || {}).id;
+      if (q && q.zone < 2) add(74, 'pl' + p.id, 'warn', `${e.n} has stalled`, `No new best since ${D.show(p.since, { day: 'numeric', month: 'short' })}. Volume for ${GT.MUSCLES[e.p[0]].toLowerCase()} is low, so add 1-2 sets before you change anything else.`, { ex: p.id, label: 'See history' });
+      else add(72, 'pl' + p.id, 'warn', `${e.n} has stalled`, `No new best since ${D.show(p.since, { day: 'numeric', month: 'short' })}. Try ${GT.ex(alt).n} for 6-8 weeks, or change the rep range.`, { ex: alt, label: 'See ' + GT.ex(alt).n });
+    });
+    GT.activeLifts().slice(0, 14).forEach((id) => { const sw = GT.swapFor(id); if (sw) add(52, 'sw' + id, 'info', `Swap ${GT.ex(id).n}`, `${GT.ex(sw.to).n} is the better growth exercise. ${sw.why}`, { ex: sw.to, label: 'See ' + GT.ex(sw.to).n, ref: sw.ref, swap: [id, sw.to] }); });
+    if (enough) GT.balance().forEach((b) => { if (b.r != null && !b.ok && b.va + b.vb > 8) add(50, 'bal' + b.n, 'warn', b.n, `${b.msg} (${GT.fmt(b.va)} vs ${GT.fmt(b.vb)} sets a week)`); });
+    if (GT.nutritionTips) GT.nutritionTips().forEach((t) => out.push(t));
+    const day = D.key(), c14 = S.cardio.filter((c) => c.d > D.add(day, -14)).length;
+    if (!c14 && weeks >= 1.5) add(30, 'cardio', 'info', 'No cardio in two weeks', 'Two or three sessions a week keep your heart fit and your aerobic level moving. Easy work after weights barely touches muscle growth.', { go: '#/cardio', label: 'Log cardio' });
+    return out.filter((x) => (S.dismissed[x.id] || '') < day).sort((a, b) => b.pr - a.pr);
+  });
+
+  /* ---------- Compare charts ---------- */
+  GT.METRICS = { vol: ['Volume', 'kg'], sets: ['Hard sets', 'sets'], reps: ['Reps', 'reps'], top: ['Top weight', 'kg'], orm: ['Best 1RM', 'kg'], n: ['Workouts', ''], min: ['Cardio time', 'min'], km: ['Cardio distance', 'km'] };
+  GT.metricBetween = function (metric, from, to, f = {}) {
+    return GT.memo(['mt', metric, from, to, f.ex, f.m].join('|'), () => {
+      if (metric === 'min' || metric === 'km') return sum(S.cardio.filter((c) => c.d >= from && c.d <= to), (c) => metric === 'min' ? (c.min || 0) : GT.cardioCalc(c).km);
+      let v = 0, top = 0; const ws = S.workouts.filter((w) => w.d >= from && w.d <= to);
+      if (metric === 'n' && !f.ex && !f.m) return ws.length;
+      for (const w of ws) {
+        const bw = w.bw || GT.bwAt(w.d); let hit = false;
+        for (const it of w.items) {
+          const ex = GT.ex(it.ex); if (f.ex && it.ex !== f.ex) continue; const k = f.m ? (ex.p.includes(f.m) ? 1 : ex.s.includes(f.m) ? 0.5 : 0) : 1; if (!k) continue;
+          for (const st of GT.done(it)) {
+            if (st.t === 'W') continue; hit = true;
+            if (metric === 'vol') v += GT.setVolume(ex, st, bw) * k; else if (metric === 'sets') v += GT.hardSet(ex, st) * k;
+            else if (metric === 'reps') { if (!ex.t && k === 1) v += st.reps * (ex.u ? 2 : 1); } else if (metric === 'top') { if (k === 1 && !ex.t) top = Math.max(top, f.ex ? (st.kg || 0) : GT.liftLoad(ex, st, bw)); } else if (metric === 'orm') { if (k === 1 && st.t !== 'D') top = Math.max(top, GT.orm(ex, st, bw)); }
+          }
+        }
+        if (metric === 'n' && hit) v++;
+      }
+      return metric === 'top' || metric === 'orm' ? top : v;
+    });
+  };
+  /* bars for the chosen span, each with its comparison value */
+  GT.series = function (span, metric, f, anchor = D.key()) {
+    const out = [], g = (a, b) => GT.metricBetween(metric, a, b, f);
+    if (span === 'day') for (let i = 6; i >= 0; i--) { const d = D.add(anchor, -i), p = D.add(d, -7); out.push({ l: D.DAYS[D.dow(d)], full: D.show(d), v: g(d, d), p: g(p, p), pl: D.show(p) }); }
+    if (span === 'week') { const w = D.week(anchor); for (let i = 7; i >= 0; i--) { const a = D.add(w, -7 * i), p = D.add(a, -56); out.push({ l: D.show(a, { day: 'numeric', month: 'numeric' }), full: 'Week of ' + D.show(a, { day: 'numeric', month: 'short' }), v: g(a, D.add(a, 6)), p: g(p, D.add(p, 6)), pl: 'week of ' + D.show(p, { day: 'numeric', month: 'short' }) }); } }
+    if (span === 'month') for (let i = 11; i >= 0; i--) { const d = D.parse(anchor); d.setDate(1); d.setMonth(d.getMonth() - i); const a = D.key(d), e = new Date(d); e.setMonth(e.getMonth() + 1); e.setDate(0); const b = D.key(e), pa = (+a.slice(0, 4) - 1) + a.slice(4), pb = (+b.slice(0, 4) - 1) + b.slice(4); out.push({ l: d.toLocaleDateString('en-GB', { month: 'narrow' }), full: d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), v: g(a, b), p: g(pa, pb), pl: 'same month a year earlier' }); }
+    if (span === 'year') { const y = +D.year(anchor), fy = GT.firstDay() ? +D.year(GT.firstDay()) : y; for (let i = Math.max(Math.min(fy, y - 2), y - 7); i <= y; i++) out.push({ l: String(i), full: String(i), v: g(i + '-01-01', i + '-12-31'), p: g(i - 1 + '-01-01', i - 1 + '-12-31'), pl: String(i - 1), noPrev: true }); }
+    return out;
+  };
+  /* current period so far vs the same stretch of the previous one */
+  GT.headline = function (span, metric, f) {
+    const t = D.key(), g = (a, b) => GT.metricBetween(metric, a, b, f); let a, pa, pb, name, prev;
+    if (span === 'day') { a = t; pa = pb = D.add(t, -7); name = 'Today'; prev = 'same day last week'; }
+    else if (span === 'week') { a = D.week(t); pa = D.add(a, -7); pb = D.add(t, -7); name = 'This week so far'; prev = 'same days last week'; }
+    else if (span === 'month') { a = t.slice(0, 8) + '01'; const d = D.parse(a); d.setMonth(d.getMonth() - 1); pa = D.key(d); const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); pb = pa.slice(0, 8) + String(Math.min(last, +t.slice(8))).padStart(2, '0'); name = 'This month so far'; prev = 'same days last month'; }
+    else { a = D.year(t) + '-01-01'; pa = (+D.year(t) - 1) + '-01-01'; pb = (+D.year(t) - 1) + t.slice(4); name = 'This year so far'; prev = 'same stretch last year'; }
+    const v = g(a, t), p = g(pa, pb); return { name, v, p, prev, pct: p ? (v / p - 1) * 100 : null };
+  };
+
+  /* ---------- Streaks ---------- */
+  GT.activeDays = () => GT.memo('adays', () => { const s = new Set(); S.workouts.forEach((w) => s.add(w.d)); S.cardio.forEach((c) => s.add(c.d)); Object.keys(S.meals).forEach((d) => S.meals[d].length && s.add(d)); Object.keys(S.checkins).forEach((d) => s.add(d)); return s; });
+  GT.dayStreak = () => { const a = GT.activeDays(); let d = D.key(), n = 0; if (!a.has(d)) d = D.add(d, -1); while (a.has(d)) { n++; d = D.add(d, -1); } return n; };
+  GT.trainGoal = () => S.schedule ? Math.max(1, Object.values(S.schedule).filter((x) => x && x.length).length) : 3;
+  GT.weekStreak = () => GT.memo('wstreak', () => { const c = {}; S.workouts.forEach((w) => { (c[D.week(w.d)] = c[D.week(w.d)] || new Set()).add(w.d); }); S.cardio.forEach((x) => { (c[D.week(x.d)] = c[D.week(x.d)] || new Set()).add(x.d); }); const g = Math.min(3, GT.trainGoal()); let w = D.week(D.key()), n = 0; if ((c[w] ? c[w].size : 0) < g) w = D.add(w, -7); while (c[w] && c[w].size >= g) { n++; w = D.add(w, -7); } return n; });
+
+  /* ---------- Weekly report ---------- */
+  GT.report = (wk) => GT.memo('rep' + wk, () => {
+    const end = D.add(wk, 6), pw = D.add(wk, -7), pe = D.add(wk, -1), ws = S.workouts.filter((w) => w.d >= wk && w.d <= end), pws = S.workouts.filter((w) => w.d >= pw && w.d <= pe);
+    const vol = sum(ws, (w) => GT.stats(w).vol), pvol = sum(pws, (w) => GT.stats(w).vol), mb = GT.musBetween(wk, end), cardio = S.cardio.filter((c) => c.d >= wk && c.d <= end);
+    const days = [...Array(7)].map((_, i) => D.add(wk, i)), food = days.map((d) => GT.dayFood ? GT.dayFood(d) : null).filter((f) => f && f.kcal > 800), sleep = days.map((d) => S.checkins[d] && S.checkins[d].sleep).filter(Boolean);
+    const wt = S.weights.filter((x) => x.d >= wk && x.d <= end).map((x) => x.kg), pwt = S.weights.filter((x) => x.d >= pw && x.d <= pe).map((x) => x.kg);
+    const low = GT.MAIN_MUSCLES.filter((m) => (mb.mus[m] || 0) < GT.zones(m, 'week').optLow), high = Object.keys(mb.mus).filter((m) => mb.mus[m] > GT.zones(m, 'week').high);
+    return { wk, end, n: ws.length, pn: pws.length, vol, pvol, mus: mb, prs: ws.flatMap(GT.workoutPRs), cardio, kcal: food.length ? mean(food.map((f) => f.kcal)) : null, protein: food.length ? mean(food.map((f) => f.p)) : null, foodDays: food.length, sleep: sleep.length ? mean(sleep) : null, wt: wt.length ? mean(wt) : null, dwt: wt.length && pwt.length ? mean(wt) - mean(pwt) : null, low, high, empty: !ws.length && !cardio.length && !food.length };
+  });
+
+  /* ---------- Goals ---------- */
+  GT.goalNow = function (g) {
+    if (g.type === 'lift') { const b = GT.lifts ? GT.hist(g.ex) : []; const m = S.records.filter((r) => r.type === 'lift' && r.ex === g.ex).map((r) => ({ d: r.d, best: GT.e1rm(GT.liftLoad(GT.ex(g.ex), r, GT.bwAt(r.d)), r.reps) })); const ex = GT.ex(g.ex), sub = ex.bw ? ex.bw * GT.bwAt(D.key()) : 0; const pts = b.filter((h) => h.best).map((h) => [h.d, h.best - sub]).concat(m.map((x) => [x.d, x.best - sub])).sort((a, c) => a[0] < c[0] ? -1 : 1); return { pts, now: pts.length ? Math.max(...pts.map((p) => p[1])) : null, unit: 'kg', up: true }; }
+    if (g.type === 'weight') { const pts = GT.smoothW().map((p) => [p.d, p.avg]); return { pts, now: pts.length ? pts[pts.length - 1][1] : null, unit: 'kg', up: g.target > g.from }; }
+    if (g.type === 'run') { const pts = S.cardio.filter((c) => ['run', 'treadmill'].includes(c.type) && c.km >= g.km * 0.98 && c.km <= g.km * 1.15 && c.min).map((c) => [c.d, c.min / c.km * g.km]).sort((a, c) => a[0] < c[0] ? -1 : 1); return { pts, now: pts.length ? Math.min(...pts.map((p) => p[1])) : null, unit: 'min', up: false }; }
+    if (g.type === 'measure') { const pts = S.measures.filter((m) => m[g.key]).map((m) => [m.d, m[g.key]]).sort((a, c) => a[0] < c[0] ? -1 : 1); return { pts, now: pts.length ? pts[pts.length - 1][1] : null, unit: 'cm', up: g.target > g.from }; }
+    return { pts: [], now: null };
+  };
+  GT.goalInfo = function (g) {
+    const q = GT.goalNow(g), from = g.from, now = q.now; if (now == null) return { ...q, pct: 0, msg: 'Log some data to see progress.' };
+    const pct = clamp((now - from) / ((g.target - from) || 1), 0, 1), hit = q.up ? now >= g.target : now <= g.target;
+    if (hit) return { ...q, pct: 1, hit: true, msg: 'Reached.' };
+    const rec = q.pts.filter((p) => p[0] >= D.add(D.key(), -90)), sl = rec.length >= 3 ? GT.slope(rec.map((p) => [D.diff(p[0], rec[0][0]), p[1]])) : 0, left = D.diff(g.by, D.key());
+    if (left < 0) return { ...q, pct, msg: 'The date has passed. Set a new one.' };
+    if (!sl || (g.target - now) / sl <= 0) return { ...q, pct, msg: rec.length < 3 ? 'Needs a few more entries for a forecast.' : 'Your current trend is not moving toward this goal.' };
+    const days = (g.target - now) / sl, eta = D.add(D.key(), Math.round(Math.min(days, 2000)));
+    return { ...q, pct, eta, on: days <= left, msg: days <= left ? `On track. At this pace you get there around ${D.show(eta, { day: 'numeric', month: 'short', year: 'numeric' })}.` : days > 1500 ? 'Far behind the date at this pace.' : `Behind. At this pace it takes until ${D.show(eta, { day: 'numeric', month: 'short', year: 'numeric' })}.` };
+  };
+
+  /* ---------- Achievements: [id, name, what, progress()] with progress 0..1 ---------- */
+  const best = (ids) => Math.max(0, ...ids.map((id) => { const l = GT.lifts().find((x) => x.ex === id); return l ? l.e : 0; }));
+  const total = () => sum(S.workouts, (w) => GT.stats(w).vol);
+  GT.achDefs = function () {
+    const A = [], a = (id, n, t, f) => A.push({ id, n, t, f }), nW = S.workouts.length;
+    [[1, 'First session'], [10, 'Ten down'], [50, 'Regular'], [100, 'Hundred club'], [250, 'Part of the furniture']].forEach(([k, n]) => a('w' + k, n, `Finish ${GT.pl(k, 'workout')}`, () => nW / k));
+    [[10, 'Ten tonnes'], [100, 'Blue whale'], [500, 'Jumbo jet'], [1000, 'Thousand tonnes']].forEach(([k, n]) => a('v' + k, n, `Lift ${GT.fmt(k)} tonnes in total`, () => total() / 1000 / k));
+    [[7, 'One full week'], [30, 'Thirty days'], [100, 'Hundred days']].forEach(([k, n]) => a('s' + k, n, `Log something ${k} days in a row`, () => Math.max(S.ach.maxStreak || 0, GT.dayStreak()) / k));
+    [[4, 'Good month'], [12, 'Whole block'], [26, 'Half a year']].forEach(([k, n]) => a('wk' + k, n, `Train 3 or more days a week, ${k} weeks in a row`, () => GT.weekStreak() / k));
+    const bench = ['Barbell_Bench_Press_-_Medium_Grip', 'Bench_Press_-_Powerlifting'], sq = ['Barbell_Squat', 'Barbell_Full_Squat'], dl = ['Barbell_Deadlift', 'Sumo_Deadlift'], bw = GT.bwAt(D.key());
+    a('bbw', 'Bench your weight', 'Bench press 1x body weight', () => best(bench) / bw); a('b100', 'Bench 100', 'Bench press 100 kg', () => best(bench) / 100); a('b140', 'Bench 140', 'Bench press 140 kg', () => best(bench) / 140);
+    a('s15', 'Squat 1.5x', 'Squat 1.5x body weight', () => best(sq) / bw / 1.5); a('s180', 'Squat 180', 'Squat 180 kg', () => best(sq) / 180);
+    a('d2', 'Deadlift 2x', 'Deadlift 2x body weight', () => best(dl) / bw / 2); a('d220', 'Deadlift 220', 'Deadlift 220 kg', () => best(dl) / 220);
+    [300, 400, 500].forEach((k) => a('t' + k, k + ' kg total', `Squat, bench and deadlift add up to ${k} kg`, () => (best(bench) + best(sq) + best(dl)) / k));
+    const pu = Math.max(0, ...['Pullups', 'Chin-Up', 'x_neutral-grip-pull-up', 'Weighted_Pull_Ups'].flatMap((id) => GT.hist(id).flatMap((h) => h.sets.map((s) => s.reps))));
+    [10, 15, 20].forEach((k) => a('p' + k, `${k} pull-ups`, `${k} pull-ups or chin-ups in one set`, () => pu / k));
+    const runs = S.cardio.filter((c) => ['run', 'treadmill'].includes(c.type) && c.km).concat(S.records.filter((r) => r.type === 'aero' && r.act === 'run')), far = Math.max(0, ...runs.map((c) => c.km)), t5 = Math.min(999, ...runs.filter((c) => c.km >= 4.95 && c.min).map((c) => c.min / c.km * 5));
+    [[5, 'First 5 km'], [10, 'Double digits'], [21.1, 'Half marathon']].forEach(([k, n]) => a('r' + k, n, `Run ${k} km in one go`, () => far / k * 1.0001));
+    [30, 25, 22, 20].forEach((k) => a('f' + k, `5 km under ${k}`, `Run 5 km in less than ${k} minutes`, () => t5 < k ? 1 : t5 < 900 ? k / t5 * 0.99 : 0));
+    const pd = Object.keys(S.meals).filter((d) => { const f = GT.dayFood(d), t = GT.targets(d); return f.p >= t.p * 0.95; }).length; a('pr7', 'Protein week', 'Hit your protein target on 7 days', () => pd / 7); a('pr50', 'Protein habit', 'Hit your protein target on 50 days', () => pd / 50);
+    const wd = Object.keys(S.water).filter((d) => S.water[d] >= GT.waterGoal(d)).length; a('h7', 'Hydrated', 'Reach your water goal on 7 days', () => wd / 7);
+    const li = GT.level(); GT.LEVELS.slice(1).forEach((n, i) => a('l' + (i + 1), n, `Reach the ${n} level`, () => li.idx == null || li.provisional ? 0 : (li.idx >= i + 1 ? 1 : li.total / (12.5 * (i + 1)))));
+    const gd = S.goals.filter((g) => GT.goalInfo(g).hit).length; a('g1', 'Goal reached', 'Reach one of your own goals', () => gd);
+    return A;
+  };
+  /* stores newly unlocked ones, returns them */
+  GT.checkAch = function () {
+    const st = GT.dayStreak(); let ch = false; if (st > (S.ach.maxStreak || 0)) { S.ach.maxStreak = st; ch = true; }
+    const fresh = GT.achDefs().filter((x) => !S.ach[x.id] && x.f() >= 1); fresh.forEach((x) => { S.ach[x.id] = D.key(); });
+    if (fresh.length || ch) GT.save('ach'); return fresh;
+  };
+})();
