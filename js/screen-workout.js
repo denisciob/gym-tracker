@@ -4,14 +4,16 @@
   const SET = { N: 'Normal set', W: 'Warm-up', D: 'Drop set', F: 'To failure' };
 
   /* ---------- Start ---------- */
-  const blankSets = function (it) { // fills weights from the next target
-    const ready = GT.readiness(), tg = GT.nextTarget(it.ex, it.lo, it.hi, it.plan, ready); let n = it.plan; if (GT.deloadOn()) n = Math.max(1, Math.ceil(n / 2)); else if (ready != null && ready < 30) n = Math.max(1, n - 1);
+  const blankSets = function (it, tpl) { // fills weights from the template, or from the next target
+    const ready = GT.readiness(), pk = tpl ? GT.planKg(tpl) : null; let tg = GT.nextTarget(it.ex, it.lo, it.hi, it.plan, ready), n = it.plan;
+    if (pk && pk.mine && !(tg && tg.kg === pk.kg)) { const light = GT.deloadOn() || (ready != null && ready < 30), kg = light ? GT.round(pk.kg * 0.9, GT.step(GT.ex(it.ex))) : pk.kg; tg = { kg, reps: it.lo, why: light ? `Your template says ${GT.kg(pk.kg)} kg. About 10% lighter ${GT.deloadOn() ? 'in a deload week' : 'because readiness is very low'}.` : 'The weight you set in the template.', down: light }; }
+    if (GT.deloadOn()) n = Math.max(1, Math.ceil(n / 2)); else if (ready != null && ready < 30) n = Math.max(1, n - 1);
     it.tg = tg ? { kg: tg.kg, reps: tg.reps, why: tg.why, dir: tg.up ? 1 : tg.down ? -1 : 0 } : null; it.sets = [...Array(n)].map(() => ({ t: 'N', kg: tg ? tg.kg : null, reps: null, rir: null, done: false }));
   };
-  const mkItem = (ex, sets = 3, lo, hi, g) => { const e = GT.ex(ex), it = { ex, plan: sets, lo: lo || (e.t === 'time' ? 30 : e.t === 'dist' ? 20 : e.m === 'c' ? 8 : 10), hi: hi || (e.t === 'time' ? 60 : e.t === 'dist' ? 40 : e.m === 'c' ? 12 : 15), g: g || null, sets: [] }; blankSets(it); return it; };
+  const mkItem = (ex, sets = 3, lo, hi, g, tpl) => { const e = GT.ex(ex), it = { ex, plan: sets, lo: lo || (e.t === 'time' ? 30 : e.t === 'dist' ? 20 : e.m === 'c' ? 8 : 10), hi: hi || (e.t === 'time' ? 60 : e.t === 'dist' ? 40 : e.m === 'c' ? 12 : 15), g: g || null, sets: [] }; blankSets(it, tpl); return it; };
   GT.startWorkout = async function (tpl) {
     if (S.active) { if (!(await GT.ask('A workout is already running', `${S.active.n} is still open. Continue it, or finish it first.`, 'Continue'))) return; return GT.go('#/workout'); }
-    const hr = new Date().getHours(); S.active = { id: GT.uid(), d: D.key(), start: Date.now(), n: tpl ? tpl.n : hr < 12 ? 'Morning workout' : hr < 18 ? 'Afternoon workout' : 'Evening workout', tpl: tpl ? tpl.id : null, items: tpl ? tpl.items.map((i) => mkItem(i.ex, i.sets, i.lo, i.hi, i.g)) : [] };
+    const hr = new Date().getHours(); S.active = { id: GT.uid(), d: D.key(), start: Date.now(), n: tpl ? tpl.n : hr < 12 ? 'Morning workout' : hr < 18 ? 'Afternoon workout' : 'Evening workout', tpl: tpl ? tpl.id : null, items: tpl ? tpl.items.map((i) => mkItem(i.ex, i.sets, i.lo, i.hi, i.g, i)) : [] };
     GT.save('active'); GT.go('#/workout');
   };
   const sv = () => GT.save('active');

@@ -145,7 +145,7 @@
     for (const w of [...S.workouts].sort((a, b) => a.start - b.start)) {
       const its = w.items.filter((i) => i.ex === id); if (!its.length) continue;
       const bw = w.bw || GT.bwAt(w.d), sets = its.flatMap(GT.done).filter((s) => s.t !== 'W'); if (!sets.length) continue;
-      const e = { d: w.d, w: w.id, sets, vol: 0, hard: 0, best: 0, top: 0, topReps: 0, reps: 0, note: its[0].note };
+      const e = { d: w.d, w: w.id, s: w.start, sets, vol: 0, hard: 0, best: 0, top: 0, topReps: 0, reps: 0, note: its[0].note };
       for (const s of sets) {
         e.vol += GT.setVolume(ex, s, bw); e.hard += GT.hardSet(ex, s); e.reps += s.reps;
         if (s.t !== 'D') e.best = Math.max(e.best, GT.orm(ex, s, bw));
@@ -204,6 +204,12 @@
     else if (ready != null && ready < 30) t = { kg: GT.round(kg * 0.9, st), reps: lo, why: 'Very low readiness. Go about 10% lighter and skip the last set.', down: 1 };
     return t;
   };
+  /* weight for a template item: the one you typed, until you train the exercise after typing it; then the app's own target */
+  GT.planKg = function (i) {
+    const h = GT.hist(i.ex), last = h[h.length - 1], mine = i.kg != null && (!last || GT.ex(i.ex).t || (i.kgAt || 0) > last.s), tg = GT.nextTarget(i.ex, i.lo, i.hi, i.sets);
+    return mine ? { kg: i.kg, mine: true, auto: tg ? tg.kg : null } : { kg: tg ? tg.kg : null, mine: false, auto: tg ? tg.kg : null };
+  };
+  GT.kgText = (id, kg) => { const e = GT.ex(id); return !kg ? '' : e.as ? `${GT.kg(kg)} kg assistance` : `${e.bw ? '+' : ''}${GT.kg(kg)} kg${e.x2 ? ' each' : ''}`; };
   GT.deloadOn = () => S.settings.deload && D.key() <= S.settings.deload;
 
   /* ---------- Warm-up and plates ---------- */

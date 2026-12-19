@@ -29,13 +29,26 @@
     const draw = () => {
       const mus = {}, dir = {}; t.items.forEach((i) => { const e = GT.ex(i.ex); if (e.h === 1) return; e.p.forEach((m) => { mus[m] = (mus[m] || 0) + i.sets; dir[m] = (dir[m] || 0) + i.sets; }); e.s.forEach((m) => { mus[m] = (mus[m] || 0) + i.sets / 2; }); });
       const d = GT.dial(mus, dir, 'session'); GT.put(dialBox, GT.gauge(d.any ? d.pos : null, { value: fmt(GT.sum(t.items, (i) => i.sets)), unit: 'sets', label: d.any ? GT.ZONE[d.zone] + ' volume for one session' : 'Add exercises' }));
-      GT.put(list, ...t.items.map((i, k) => { const e = GT.ex(i.ex), u = e.t === 'time' ? 's' : e.t === 'dist' ? 'm' : 'reps'; return h('button.row', { type: 'button', onclick: () => edit(i, k) }, GT.exPic(e), h('span.grow', h('b', e.n), h('small', `${i.sets} × ${i.lo}-${i.hi} ${u}${i.g ? `, superset ${i.g}` : ''}`)), icon('edit', 'dim')); }));
+      GT.put(list, ...t.items.map((i, k) => { const e = GT.ex(i.ex), u = e.t === 'time' ? 's' : e.t === 'dist' ? 'm' : 'reps'; return h('button.row', { type: 'button', onclick: () => edit(i, k) }, GT.exPic(e), h('span.grow', h('b', e.n), h('small', [`${i.sets} × ${i.lo}-${i.hi} ${u}`, GT.kgText(i.ex, GT.planKg(i).kg), i.g ? `superset ${i.g}` : ''].filter(Boolean).join(', '))), icon('edit', 'dim')); }));
       if (!t.items.length) list.append(h('p.empty', 'No exercises yet. Add the first one below.'));
     };
     const edit = (i, k) => {
-      const a = GT.numIn(i.sets, { int: 1 }), b = GT.numIn(i.lo, { int: 1 }), c = GT.numIn(i.hi, { int: 1 }), e = GT.ex(i.ex), sh = GT.sheet(e.n, [h('div.grid3', field('Sets', a), field(e.t ? 'From' : 'Min reps', b), field(e.t ? 'To' : 'Max reps', c)), field('Superset', GT.select([['', 'None'], ['A', 'Group A'], ['B', 'Group B'], ['C', 'Group C']], i.g || '', (v) => { i.g = v || null; }), 'Exercises in the same group are done back to back'),
-        h('div.menu', [['up', 'Move up', () => { if (k) t.items.splice(k - 1, 0, t.items.splice(k, 1)[0]); }], ['down', 'Move down', () => { if (k < t.items.length - 1) t.items.splice(k + 1, 0, t.items.splice(k, 1)[0]); }]].map(([ic, l, f]) => h('button', { onclick: () => { f(); save(); sh.close(); draw(); } }, icon(ic), l)), h('button', { onclick: () => { sh.close(); GT.swapSheet(i.ex, (id2) => { i.ex = id2; save(); draw(); }); } }, icon('swap'), 'Swap exercise'), h('button', { onclick: () => { sh.close(); GT.go('#/exercise/' + encodeURIComponent(i.ex)); } }, icon('info'), 'Open exercise page'), h('button.danger', { onclick: () => { t.items.splice(k, 1); save(); sh.close(); draw(); } }, icon('trash'), 'Remove'))],
-        { foot: (api) => btn('Save', () => { i.sets = GT.clamp(Math.round(GT.val(a) || 3), 1, 12); i.lo = Math.max(1, Math.round(GT.val(b) || 8)); i.hi = Math.max(i.lo, Math.round(GT.val(c) || 12)); save(); api.close(); draw(); }) });
+      const e = GT.ex(i.ex), pk = GT.planKg(i), a = GT.numIn(i.sets, { int: 1 }), b = GT.numIn(i.lo, { int: 1 }), c = GT.numIn(i.hi, { int: 1 }), kg = GT.numIn(pk.mine ? i.kg : null, { unit: 'kg', ph: pk.auto != null ? GT.kg(pk.auto) : '' });
+      const commit = () => {
+        const v = GT.val(kg); if (v != null && (v < 0 || v > 600)) { GT.toast('Enter a weight between 0 and 600 kg.', 'bad'); return false; }
+        i.sets = GT.clamp(Math.round(GT.val(a) || 3), 1, 12); i.lo = Math.max(1, Math.round(GT.val(b) || 8)); i.hi = Math.max(i.lo, Math.round(GT.val(c) || 12));
+        if (v == null) { delete i.kg; delete i.kgAt; } else if (!pk.mine || v !== i.kg) { i.kg = v; i.kgAt = Date.now(); }
+        save(); return true;
+      };
+      const act = (ic, label, f, cls = '') => h('button' + cls, { onclick: () => { if (!commit()) return; sh.close(); f(); } }, icon(ic), label);
+      const sh = GT.sheet(e.n, [
+        h('div.grid3', field('Sets', a), field(e.t ? 'From' : 'Min reps', b), field(e.t ? 'To' : 'Max reps', c)),
+        field(e.as ? 'Assistance' : e.bw ? 'Added weight' : e.x2 ? 'Weight of one dumbbell' : 'Weight', kg, GT.hist(i.ex).length && !e.t ? 'Leave empty and the app sets it from your last session' : e.t ? 'Optional' : 'Optional. After your first session the app suggests the next weight'),
+        field('Superset', GT.select([['', 'None'], ['A', 'Group A'], ['B', 'Group B'], ['C', 'Group C']], i.g || '', (v) => { i.g = v || null; }), 'Exercises in the same group are done back to back'),
+        h('div.menu', act('up', 'Move up', () => { if (k) t.items.splice(k - 1, 0, t.items.splice(k, 1)[0]); save(); draw(); }), act('down', 'Move down', () => { if (k < t.items.length - 1) t.items.splice(k + 1, 0, t.items.splice(k, 1)[0]); save(); draw(); }),
+          act('swap', 'Swap exercise', () => { draw(); GT.swapSheet(i.ex, (id2) => { i.ex = id2; delete i.kg; delete i.kgAt; save(); draw(); }); }), act('info', 'Open exercise page', () => GT.go('#/exercise/' + encodeURIComponent(i.ex))),
+          h('button.danger', { onclick: () => { t.items.splice(k, 1); save(); sh.close(); draw(); } }, icon('trash'), 'Remove'))],
+        { foot: (api) => btn('Save', () => { if (commit()) { api.close(); draw(); } }) });
     };
     draw();
     return h('div.page', GT.head(t.n, { back: '#/train', right: h('button.iconbtn', { 'aria-label': 'More', onclick: () => GT.menu(t.n, [{ label: 'Rename', icon: 'edit', f: () => rename(t) }, { label: 'Duplicate', icon: 'copy', f: () => { const c = JSON.parse(JSON.stringify(t)); c.id = GT.uid(); c.n += ' copy'; S.templates.push(c); save(); GT.go('#/template/' + c.id); } }, { label: 'Delete', icon: 'trash', danger: 1, f: async () => { if (await GT.ask('Delete this template?', 'Your past workouts stay.', 'Delete', true)) { S.templates = S.templates.filter((x) => x !== t); for (const k in S.schedule) S.schedule[k] = S.schedule[k].filter((x) => x !== t.id); GT.save('templates', 'schedule'); GT.go('#/train'); } } }]) }, icon('more')) }),
