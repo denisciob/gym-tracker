@@ -64,6 +64,7 @@
   GT.page('today', function () {
     const t = D.key(), dow = D.dow(t), plan = ((S.schedule || {})[dow] || []).map((id) => (S.templates || []).find((x) => x.id === id)).filter(Boolean), doneW = S.workouts.filter((w) => w.d === t), out = [], hr = new Date().getHours();
     out.push(GT.head(D.LONG[dow], { sub: D.show(t, { day: 'numeric', month: 'long' }) + (GT.dayStreak() > 1 ? `, ${GT.dayStreak()} days in a row` : ''), right: h('button.iconbtn', { onclick: () => GT.go('#/settings'), 'aria-label': 'Settings' }, icon('gear')) }));
+    if (GT.updateReady) out.push(h('div.banner', h('span', 'A new version is ready.'), btn('Reload', () => GT.reloadApp(), 'small')));
     if (GT.demo) out.push(h('div.banner', h('span', 'You are looking at demo data.'), btn('Use my data', () => GT.setDemo(false), 'small')));
     else if (S.workouts.length >= 5 && D.diff(t, S.settings.backupAt || S.profile.since || t) >= 14) out.push(h('div.banner', h('span', 'Your last backup is more than two weeks old.'), btn('Back up', () => GT.go('#/settings'), 'small')));
 

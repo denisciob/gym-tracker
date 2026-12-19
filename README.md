@@ -46,7 +46,7 @@ js/data/foods.js         food list
 sw.js                    offline support
 ```
 
-**After you change any file, raise `VERSION` in `sw.js`** (for example `v1` to `v2`). Phones keep the old copy until that number changes.
+**After you change any file, raise `VERSION` in `sw.js`** (for example `v1` to `v2`). Phones keep the old copy until that number changes. After that they update by themselves the next time the app is opened online. Settings shows the version a phone is on.
 
 Good places to start editing: the volume zones are `WEEK_ZONES` and `SESSION_ZONES` in `reference.js`, the level bands are `STRENGTH_STEPS`, and the templates are in `programs.js`.
 
