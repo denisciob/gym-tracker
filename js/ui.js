@@ -10,7 +10,7 @@
     trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', edit: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l3 2M9 2h6', plate: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
     fire: 'M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-4 2-5 0 2 1 3 2 3 1-3-1-5 2-9z', scan: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8v8M11 8v8M13.500 8v8M16 8v8', globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
     copy: 'M9 9h10v11H9zM15 9V4H5v11h4', run: 'M14 5.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zM8 9l4-2 3 3 3 1M12 7l-2 6 4 3v5M10 13l-2 4H4', pill: 'M8.500 20a4.500 4.500 0 0 1-3.200-7.700l7-7a4.500 4.500 0 0 1 6.400 6.400l-7 7A4.500 4.500 0 0 1 8.500 20zM9 9l6 6', drop: 'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z',
-    target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', book: 'M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10', cup: 'M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 4 3 4M17 6h3c0 3-1 4-3 4M12 14v4M8 20h8', save: 'M12 4v11M7 11l5 5 5-5M4 20h16', moon: 'M19 14a8 8 0 1 1-9-10 6.500 6.500 0 0 0 9 10z', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', note: 'M5 4h14v12l-4 4H5zM15 20v-4h4M8 9h8M8 13h5', info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01'
+    target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', gear: 'M10.21 5.34L10.48 2.42A9.7 9.7 0 0 1 13.52 2.42L13.79 5.34A6.9 6.9 0 0 1 16.88 7.12L19.54 5.9A9.7 9.7 0 0 1 21.06 8.52L18.66 10.21A6.9 6.9 0 0 1 18.66 13.79L21.06 15.48A9.7 9.7 0 0 1 19.54 18.1L16.88 16.88A6.9 6.9 0 0 1 13.79 18.66L13.52 21.58A9.7 9.7 0 0 1 10.48 21.58L10.21 18.66A6.9 6.9 0 0 1 7.12 16.88L4.46 18.1A9.7 9.7 0 0 1 2.94 15.48L5.34 13.79A6.9 6.9 0 0 1 5.34 10.21L2.94 8.52A9.7 9.7 0 0 1 4.46 5.9L7.12 7.12A6.9 6.9 0 0 1 10.21 5.34ZM14.8 12A2.8 2.8 0 1 0 9.2 12A2.8 2.8 0 1 0 14.8 12Z', book: 'M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10', cup: 'M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 4 3 4M17 6h3c0 3-1 4-3 4M12 14v4M8 20h8', save: 'M12 4v11M7 11l5 5 5-5M4 20h16', moon: 'M19 14a8 8 0 1 1-9-10 6.500 6.500 0 0 0 9 10z', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', note: 'M5 4h14v12l-4 4H5zM15 20v-4h4M8 9h8M8 13h5', info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01'
   };
   GT.icon = (n, cls = '') => s('svg', { viewBox: '0 0 24 24', class: 'ic ' + cls, 'aria-hidden': 'true' }, s('path', { d: IC[n] || IC.info }));
 
@@ -21,6 +21,29 @@
     tEl = h('div.toast' + (kind ? '.' + kind : ''), { role: 'status' }, h('span', msg), act ? h('button', { onclick: () => { act.f(); tEl && tEl.remove(); } }, act.label) : null);
     document.body.append(tEl); const me = tEl; setTimeout(() => me.remove(), act ? 6000 : 3200);
   };
+
+  /* ---------- Swipe a row to the right to uncover one action ---------- */
+  let swOpen = null, swEat = false;
+  GT.swipe = function (el, label, f) {
+    const W = 108; let id = null, x0 = 0, y0 = 0, base = 0, x = 0, v = 0, tx = 0, drag = false, moved = false, open = false;
+    const act = h('button.swipe-act', { type: 'button', onclick: () => { close(); f(); } }, GT.icon('trash'), label), box = h('div.swipe', act, el);
+    const put = (n) => { x = n; el.style.transform = n ? `translateX(${n}px)` : ''; };
+    const settle = (on) => { open = on; box.classList.remove('live'); box.classList.toggle('open', on); put(on ? W : 0); if (on) swOpen = api; else if (swOpen === api) swOpen = null; };
+    const close = () => settle(false), api = { box, close };
+    el.addEventListener('pointerdown', (e) => { if (!e.isPrimary || e.button) return; id = e.pointerId; x0 = tx = e.clientX; y0 = e.clientY; base = open ? W : 0; v = 0; drag = moved = false; });
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return; const dx = e.clientX - x0, dy = e.clientY - y0;
+      if (!drag) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; if (Math.abs(dy) > Math.abs(dx)) { id = null; return; } drag = moved = true; x0 = e.clientX; box.classList.add('live'); try { el.setPointerCapture(id); } catch (_) { /* pointer already gone */ } return; }
+      v = e.clientX - tx || v; tx = e.clientX; const n = Math.max(0, base + dx); put(n > W ? W + (n - W) * .25 : n);
+    });
+    const up = (e) => { if (e.pointerId !== id) return; id = null; if (drag) settle(Math.abs(v) > 6 ? v > 0 && x > 12 : x > W * (base ? .65 : .35)); drag = false; };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    /* A swipe is not a tap, and a tap on an open row only closes it. */
+    el.addEventListener('click', (e) => { if (!moved && !open) return; e.preventDefault(); e.stopPropagation(); if (!moved) close(); moved = false; }, true);
+    return box;
+  };
+  addEventListener('pointerdown', (e) => { swEat = false; if (swOpen && !swOpen.box.contains(e.target)) { swEat = swOpen.box.parentNode && swOpen.box.parentNode.contains(e.target); swOpen.close(); } }, true);
+  addEventListener('click', (e) => { if (swEat) { swEat = false; e.preventDefault(); e.stopPropagation(); } }, true);
 
   /* ---------- Sheets ---------- */
   const stack = [];

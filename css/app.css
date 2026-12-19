@@ -67,6 +67,11 @@ body[data-page="workout"] #app { padding-bottom: calc(150px + env(safe-area-inse
 /* Rows */
 .rows { display: grid; } .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .rows > .row:last-child, .mat > .row:last-child { border-bottom: 0; } .row b { display: block; line-height: 1.25; overflow-wrap: anywhere; } .row small { display: block; margin-top: 2px; } .row .r { font-variant-numeric: tabular-nums; font-weight: 640; white-space: nowrap; text-align: right; } .row .r small { margin: 0; }
+.swipe { position: relative; overflow: hidden; margin: 0 -18px; -webkit-user-select: none; user-select: none; } .swipe, .swipe * { touch-action: pan-y; }
+.swipe > .row { position: relative; padding: 10px 18px; border: 0; background: var(--surface); transition: transform .2s ease-out; } .swipe.live > .row { transition: none; }
+.swipe > .row::after { content: ''; position: absolute; left: 18px; right: 18px; bottom: 0; height: 1px; background: var(--line); } .swipe:last-child > .row::after { display: none; }
+.swipe-act { position: absolute; inset: 0 auto 0 0; width: 108px; display: grid; place-content: center; justify-items: center; gap: 2px; background: #d12b3a; color: #fff; font-size: 14.5px; font-weight: 680; visibility: hidden; transition: visibility .2s; } .swipe-act .ic { width: 20px; height: 20px; }
+.swipe.live > .swipe-act, .swipe.open > .swipe-act { visibility: visible; transition: none; }
 .pic { width: 60px; height: 46px; object-fit: cover; border-radius: 7px; background: var(--sunk); flex: none; } .pic.none { display: grid; place-items: center; color: var(--muted); }
 
 /* Segments and chips */
