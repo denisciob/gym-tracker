@@ -438,19 +438,19 @@
       return metric === 'top' || metric === 'orm' ? top : v;
     });
   };
-  /* bars for the chosen span, each with its comparison value */
+  /* bars for the chosen span; p is the period right before (not for days), now marks the one still running */
   GT.series = function (span, metric, f, anchor = D.key()) {
     const out = [], g = (a, b) => GT.metricBetween(metric, a, b, f);
-    if (span === 'day') for (let i = 6; i >= 0; i--) { const d = D.add(anchor, -i), p = D.add(d, -7); out.push({ l: D.DAYS[D.dow(d)], full: D.show(d), v: g(d, d), p: g(p, p), pl: D.show(p) }); }
-    if (span === 'week') { const w = D.week(anchor); for (let i = 7; i >= 0; i--) { const a = D.add(w, -7 * i), p = D.add(a, -56); out.push({ l: D.show(a, { day: 'numeric', month: 'numeric' }), full: 'Week of ' + D.show(a, { day: 'numeric', month: 'short' }), v: g(a, D.add(a, 6)), p: g(p, D.add(p, 6)), pl: 'week of ' + D.show(p, { day: 'numeric', month: 'short' }) }); } }
-    if (span === 'month') for (let i = 11; i >= 0; i--) { const d = D.parse(anchor); d.setDate(1); d.setMonth(d.getMonth() - i); const a = D.key(d), e = new Date(d); e.setMonth(e.getMonth() + 1); e.setDate(0); const b = D.key(e), pa = (+a.slice(0, 4) - 1) + a.slice(4), pb = (+b.slice(0, 4) - 1) + b.slice(4); out.push({ l: d.toLocaleDateString('en-GB', { month: 'narrow' }), full: d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), v: g(a, b), p: g(pa, pb), pl: 'same month a year earlier' }); }
-    if (span === 'year') { const y = +D.year(anchor), fy = GT.firstDay() ? +D.year(GT.firstDay()) : y; for (let i = Math.max(Math.min(fy, y - 2), y - 7); i <= y; i++) out.push({ l: String(i), full: String(i), v: g(i + '-01-01', i + '-12-31'), p: g(i - 1 + '-01-01', i - 1 + '-12-31'), pl: String(i - 1), noPrev: true }); }
+    if (span === 'day') for (let i = 6; i >= 0; i--) { const d = D.add(anchor, -i); out.push({ l: D.DAYS[D.dow(d)], full: D.show(d), v: g(d, d) }); }
+    if (span === 'week') { const w = D.week(anchor); for (let i = 7; i >= 0; i--) { const a = D.add(w, -7 * i), p = D.add(a, -7); out.push({ l: D.show(a, { day: 'numeric', month: 'numeric' }), full: 'Week of ' + D.show(a, { day: 'numeric', month: 'short' }), v: g(a, D.add(a, 6)), p: g(p, D.add(p, 6)), pl: 'the week before', now: !i }); } }
+    if (span === 'month') for (let i = 11; i >= 0; i--) { const d = D.parse(anchor); d.setDate(1); d.setMonth(d.getMonth() - i); const ends = (x) => { const e = new Date(x); e.setMonth(e.getMonth() + 1); e.setDate(0); return [D.key(x), D.key(e)]; }, q = new Date(d); q.setMonth(q.getMonth() - 1); out.push({ l: d.toLocaleDateString('en-GB', { month: 'narrow' }), full: d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), v: g(...ends(d)), p: g(...ends(q)), pl: 'the month before', now: !i }); }
+    if (span === 'year') { const y = +D.year(anchor), fy = GT.firstDay() ? +D.year(GT.firstDay()) : y; for (let i = Math.max(Math.min(fy, y - 2), y - 7); i <= y; i++) out.push({ l: String(i), full: String(i), v: g(i + '-01-01', i + '-12-31'), p: g(i - 1 + '-01-01', i - 1 + '-12-31'), pl: String(i - 1), now: i === y }); }
     return out;
   };
   /* current period so far vs the same stretch of the previous one */
   GT.headline = function (span, metric, f) {
     const t = D.key(), g = (a, b) => GT.metricBetween(metric, a, b, f); let a, pa, pb, name, prev;
-    if (span === 'day') { a = t; pa = pb = D.add(t, -7); name = 'Today'; prev = 'same day last week'; }
+    if (span === 'day') { a = D.add(t, -6); pa = D.add(t, -13); pb = D.add(t, -7); name = 'Last 7 days'; prev = 'the 7 days before'; }
     else if (span === 'week') { a = D.week(t); pa = D.add(a, -7); pb = D.add(t, -7); name = 'This week so far'; prev = 'same days last week'; }
     else if (span === 'month') { a = t.slice(0, 8) + '01'; const d = D.parse(a); d.setMonth(d.getMonth() - 1); pa = D.key(d); const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); pb = pa.slice(0, 8) + String(Math.min(last, +t.slice(8))).padStart(2, '0'); name = 'This month so far'; prev = 'same days last month'; }
     else { a = D.year(t) + '-01-01'; pa = (+D.year(t) - 1) + '-01-01'; pb = (+D.year(t) - 1) + t.slice(4); name = 'This year so far'; prev = 'same stretch last year'; }

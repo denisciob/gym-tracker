@@ -29,22 +29,24 @@
   const nice = (m) => { if (m <= 0) return 1; const e = Math.pow(10, Math.floor(Math.log10(m))); for (const k of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (k * e >= m) return k * e; return 10 * e; };
   const ax = (v) => v >= 10000 ? fmt(v / 1000, 1) + 'k' : fmt(v, v < 10 ? 1 : 0);
 
-  /* rows: [{l, full, v, p, pl}]; shows the current value next to its comparison value */
-  GT.bars = function (rows, { unit = '', d = 0, prevName = 'Before', nowName = 'Now', onpick } = {}) {
-    const W = 340, H = 178, L = 34, B = 22, T = 10, pw = W - L - 4, ph = H - T - B, hasP = rows.some((r) => r.p > 0 && !r.noPrev);
-    const max = nice(Math.max(...rows.map((r) => Math.max(r.v, hasP ? r.p : 0)), 0)), y = (v) => T + ph - v / max * ph, bw = pw / rows.length, w = hasP ? Math.min(13, bw * 0.36) : Math.min(22, bw * 0.55);
+  /* rows: [{l, full, v, p, pl, now}]. One bar per row; p is the value it is measured against, shown as a change in the text.
+     With prevName, p is drawn too, as a grey bar next to it (food: eaten next to target). */
+  GT.bars = function (rows, { unit = '', d = 0, prevName = '', nowName = unit || 'Value' } = {}) {
+    const W = 340, H = 178, L = 34, B = 22, T = 10, pw = W - L - 4, ph = H - T - B, two = !!prevName && rows.some((r) => r.p > 0);
+    const max = nice(Math.max(...rows.map((r) => Math.max(r.v, two ? r.p : 0)), 0)), y = (v) => T + ph - v / max * ph, bw = pw / rows.length, w = two ? Math.min(13, bw * 0.36) : Math.min(24, bw * 0.6);
+    const vs = (r) => r.p > 0 && !r.now ? (r.v / r.p - 1) * 100 : null, pct = (x) => `${x >= 0 ? '+' : ''}${fmt(x)}%`, cmp = !two && rows.some((r) => vs(r) != null);
     const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart' });
     [0, 0.5, 1].forEach((k) => svg.append(s('line', { x1: L, x2: W - 4, y1: y(max * k), y2: y(max * k), class: k ? 'grid' : 'axis' }), s('text', { x: L - 5, y: y(max * k) + 3.5, class: 'tick', 'text-anchor': 'end' }, ax(max * k))));
-    const bar = (x, v, cls) => { if (v <= 0) return null; const yy = y(v), hh = T + ph - yy, rr = Math.min(4, hh, w / 2); return s('path', { class: cls, d: `M${x} ${T + ph}V${yy + rr}Q${x} ${yy} ${x + rr} ${yy}H${x + w - rr}Q${x + w} ${yy} ${x + w} ${yy + rr}V${T + ph}Z` }); };
+    const bar = (x, v, cls) => { if (!(v > 0)) return null; const yy = y(v), hh = T + ph - yy, rr = Math.min(4, hh, w / 2); return s('path', { class: cls, d: `M${x} ${T + ph}V${yy + rr}Q${x} ${yy} ${x + rr} ${yy}H${x + w - rr}Q${x + w} ${yy} ${x + w} ${yy + rr}V${T + ph}Z` }); };
     const read = h('div.readout'), groups = [];
-    const pick = (i) => { const r = rows[i]; groups.forEach((g, k) => g.classList.toggle('on', k === i)); const diff = r.p ? (r.v / r.p - 1) * 100 : null; GT.put(read, h('b', `${fmt(r.v, d)} ${unit}`), h('span', r.full), r.p || hasP ? h('span.sub', `${fmt(r.p, d)} ${unit} ${r.pl}${diff != null ? `, ${diff >= 0 ? '+' : ''}${fmt(diff)}%` : ''}`) : null); if (onpick) onpick(i); };
+    const pick = (i) => { const r = rows[i], c = vs(r); groups.forEach((g, k) => g.classList.toggle('on', k === i)); GT.put(read, h('b', `${fmt(r.v, d)} ${unit}`), h('span', r.full), two ? h('span.sub', `${fmt(r.p, d)} ${unit} ${r.pl}${c != null ? `, ${pct(c)}` : ''}`) : r.now ? h('span.sub', 'So far') : c != null ? h('span.sub', `${pct(c)} against ${r.pl}`) : null); };
     rows.forEach((r, i) => {
       const cx = L + bw * (i + 0.5), g = s('g', { class: 'bgrp', onclick: () => pick(i) }, s('rect', { x: L + bw * i, y: T, width: bw, height: ph + B, fill: 'transparent' }),
-        hasP ? bar(cx - w - 1, r.p, 'bprev') : null, bar(hasP ? cx + 1 : cx - w / 2, r.v, 'bnow'), s('text', { x: cx, y: H - 7, class: 'tick', 'text-anchor': 'middle' }, r.l));
+        two ? bar(cx - w - 1, r.p, 'bprev') : null, bar(two ? cx + 1 : cx - w / 2, r.v, 'bnow'), s('text', { x: cx, y: H - 7, class: 'tick', 'text-anchor': 'middle' }, r.l));
       groups.push(g); svg.append(g);
     });
-    const el = h('div.chartbox', read, svg, hasP ? h('div.legend', h('span', h('i.k1'), nowName), h('span', h('i.k2'), prevName)) : null,
-      h('details.nums', h('summary', 'Show numbers'), h('table', h('tr', h('th', 'Period'), h('th', nowName), hasP ? h('th', prevName) : null), rows.map((r) => h('tr', h('td', r.full), h('td', fmt(r.v, d)), hasP ? h('td', fmt(r.p, d)) : null)))));
+    const el = h('div.chartbox', read, svg, two ? h('div.legend', h('span', h('i.k1'), nowName), h('span', h('i.k2'), prevName)) : null,
+      h('details.nums', h('summary', 'Show numbers'), h('table', h('tr', h('th', 'Period'), h('th', nowName), two ? h('th', prevName) : cmp ? h('th', 'Change') : null), rows.map((r) => h('tr', h('td', r.full), h('td', fmt(r.v, d)), two ? h('td', fmt(r.p, d)) : cmp ? h('td', r.now ? 'so far' : vs(r) != null ? pct(vs(r)) : '–') : null)))));
     let last = rows.length - 1; while (last > 0 && !rows[last].v) last--; pick(rows[last].v ? last : rows.length - 1);
     return el;
   };
