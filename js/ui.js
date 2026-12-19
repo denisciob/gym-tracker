@@ -22,24 +22,24 @@
     document.body.append(tEl); const me = tEl; setTimeout(() => me.remove(), act ? 6000 : 3200);
   };
 
-  /* ---------- Swipe a row to the right to uncover one action ---------- */
+  /* ---------- Swipe a row to the left: a red action slides in from the right, the row stays readable ---------- */
   let swOpen = null, swEat = false;
   GT.swipe = function (el, label, f) {
-    const W = 108; let id = null, x0 = 0, y0 = 0, base = 0, x = 0, v = 0, tx = 0, drag = false, moved = false, open = false;
-    const act = h('button.swipe-act', { type: 'button', onclick: () => { close(); f(); } }, GT.icon('trash'), label), box = h('div.swipe', act, el);
-    const put = (n) => { x = n; el.style.transform = n ? `translateX(${n}px)` : ''; };
+    const W = 100; let id = null, x0 = 0, y0 = 0, base = 0, x = 0, v = 0, tx = 0, drag = false, moved = false, open = false;
+    const act = h('button.swipe-act', { type: 'button', onclick: () => { close(); f(); } }, GT.icon('trash'), label), box = h('div.swipe', el, act);
+    const put = (n) => { x = n; act.style.transform = n ? `translateX(${W - n}px)` : ''; };
     const settle = (on) => { open = on; box.classList.remove('live'); box.classList.toggle('open', on); put(on ? W : 0); if (on) swOpen = api; else if (swOpen === api) swOpen = null; };
     const close = () => settle(false), api = { box, close };
-    el.addEventListener('pointerdown', (e) => { if (!e.isPrimary || e.button) return; id = e.pointerId; x0 = tx = e.clientX; y0 = e.clientY; base = open ? W : 0; v = 0; drag = moved = false; });
-    el.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== id) return; const dx = e.clientX - x0, dy = e.clientY - y0;
-      if (!drag) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; if (Math.abs(dy) > Math.abs(dx)) { id = null; return; } drag = moved = true; x0 = e.clientX; box.classList.add('live'); try { el.setPointerCapture(id); } catch (_) { /* pointer already gone */ } return; }
-      v = e.clientX - tx || v; tx = e.clientX; const n = Math.max(0, base + dx); put(n > W ? W + (n - W) * .25 : n);
+    box.addEventListener('pointerdown', (e) => { if (!e.isPrimary || e.button) return; id = e.pointerId; x0 = tx = e.clientX; y0 = e.clientY; base = open ? W : 0; v = 0; drag = moved = false; });
+    box.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return; const dx = x0 - e.clientX, dy = e.clientY - y0;
+      if (!drag) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; if (Math.abs(dy) > Math.abs(dx)) { id = null; return; } drag = moved = true; x0 = e.clientX; box.classList.add('live'); try { box.setPointerCapture(id); } catch (_) { /* pointer already gone */ } return; }
+      v = tx - e.clientX || v; tx = e.clientX; put(Math.min(W, Math.max(0, base + dx)));
     });
     const up = (e) => { if (e.pointerId !== id) return; id = null; if (drag) settle(Math.abs(v) > 6 ? v > 0 && x > 12 : x > W * (base ? .65 : .35)); drag = false; };
-    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-    /* A swipe is not a tap, and a tap on an open row only closes it. */
-    el.addEventListener('click', (e) => { if (!moved && !open) return; e.preventDefault(); e.stopPropagation(); if (!moved) close(); moved = false; }, true);
+    box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+    /* A swipe is not a tap, and a tap on an open row, outside the red action, only closes it. */
+    box.addEventListener('click', (e) => { if (!moved && (!open || act.contains(e.target))) return; e.preventDefault(); e.stopPropagation(); if (!moved) close(); moved = false; }, true);
     return box;
   };
   addEventListener('pointerdown', (e) => { swEat = false; if (swOpen && !swOpen.box.contains(e.target)) { swEat = swOpen.box.parentNode && swOpen.box.parentNode.contains(e.target); swOpen.close(); } }, true);
