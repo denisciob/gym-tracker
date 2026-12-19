@@ -22,7 +22,7 @@ python -m http.server 8000
 | Part | What it does |
 | --- | --- |
 | Train | Week plan, templates, 989 exercises with muscles and instructions (873 with photos), live workout with rest timer, warm-ups, plates, supersets, RIR, next targets, swaps |
-| Progress | Volume and cardio by day, week, month and year; calendar; muscle map; strength levels; weekly reports |
+| Progress | Volume and cardio by day, week, month and year; weight and reps over time for each exercise; calendar; muscle map; strength levels; weekly reports |
 | Fuel | Food diary with about 4,800 foods, Romanian dishes, shop product search, barcode scan, recipes, water, supplement guide |
 | Me | Level from strength and endurance records, body weight, tape, photos, goals, achievements, backup |
 

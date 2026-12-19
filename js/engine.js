@@ -438,24 +438,25 @@
       return metric === 'top' || metric === 'orm' ? top : v;
     });
   };
-  /* bars for the chosen span; p is the period right before (not for days), now marks the one still running */
-  GT.series = function (span, metric, f, anchor = D.key()) {
-    const out = [], g = (a, b) => GT.metricBetween(metric, a, b, f);
-    if (span === 'day') for (let i = 6; i >= 0; i--) { const d = D.add(anchor, -i); out.push({ l: D.DAYS[D.dow(d)], full: D.show(d), v: g(d, d) }); }
-    if (span === 'week') { const w = D.week(anchor); for (let i = 7; i >= 0; i--) { const a = D.add(w, -7 * i), p = D.add(a, -7); out.push({ l: D.show(a, { day: 'numeric', month: 'numeric' }), full: 'Week of ' + D.show(a, { day: 'numeric', month: 'short' }), v: g(a, D.add(a, 6)), p: g(p, D.add(p, 6)), pl: 'the week before', now: !i }); } }
-    if (span === 'month') for (let i = 11; i >= 0; i--) { const d = D.parse(anchor); d.setDate(1); d.setMonth(d.getMonth() - i); const ends = (x) => { const e = new Date(x); e.setMonth(e.getMonth() + 1); e.setDate(0); return [D.key(x), D.key(e)]; }, q = new Date(d); q.setMonth(q.getMonth() - 1); out.push({ l: d.toLocaleDateString('en-GB', { month: 'narrow' }), full: d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), v: g(...ends(d)), p: g(...ends(q)), pl: 'the month before', now: !i }); }
-    if (span === 'year') { const y = +D.year(anchor), fy = GT.firstDay() ? +D.year(GT.firstDay()) : y; for (let i = Math.max(Math.min(fy, y - 2), y - 7); i <= y; i++) out.push({ l: String(i), full: String(i), v: g(i + '-01-01', i + '-12-31'), p: g(i - 1 + '-01-01', i - 1 + '-12-31'), pl: String(i - 1), now: i === y }); }
+  /* Points for the chosen span. v is null where there is nothing to draw (rest days, time before your first entry, a new week you have not trained in yet).
+     p is the moment before: the previous day with an entry, or the previous week, month or year. The one still running (open) is measured against the same stretch of the one before. */
+  GT.series = function (span, metric, f, t = D.key()) {
+    const out = [], g = (a, b) => GT.metricBetween(metric, a, b, f), first = (d, k) => { const x = D.parse(d); x.setDate(1); x.setMonth(x.getMonth() + k); return D.key(x); }, dm = (d) => D.show(d, { day: 'numeric', month: 'short' });
+    if (span === 'day') {
+      for (let i = 6; i >= 0; i--) { const d = D.add(t, -i); out.push({ d, l: D.DAYS[D.dow(d)], full: D.show(d), v: g(d, d) || null }); }
+      let last = null; for (let i = 34; i > 6 && !last; i--) { const d = D.add(t, i - 41), v = g(d, d); if (v) last = { v, d }; }
+      for (const r of out) if (r.v) { if (last) { r.p = last.v; r.pl = D.show(last.d); } last = r; }
+      return out;
+    }
+    if (span === 'week') for (let i = 7; i >= 0; i--) { const a = D.add(D.week(t), -7 * i), p = D.add(a, -7); out.push({ l: D.show(a, { day: 'numeric', month: 'numeric' }), full: 'Week of ' + dm(a), v: g(a, D.add(a, 6)), p: i ? g(p, D.add(p, 6)) : g(p, D.add(t, -7)), pl: i ? 'the week before' : 'the same days last week' }); }
+    if (span === 'month') for (let i = 11; i >= 0; i--) { const a = first(t, -i), p = first(t, -i - 1), end = D.add(a, -1), part = p.slice(0, 8) + t.slice(8); out.push({ l: D.show(a, { month: 'narrow' }), full: D.show(a, { month: 'long', year: 'numeric' }), v: g(a, D.add(first(t, 1 - i), -1)), p: g(p, i || part > end ? end : part), pl: i ? 'the month before' : 'the same days last month' }); }
+    if (span === 'year') { const y = +D.year(t), fy = GT.firstDay() ? +D.year(GT.firstDay()) : y; for (let i = Math.max(Math.min(fy, y - 2), y - 7); i <= y; i++) out.push({ l: String(i), full: String(i), v: g(i + '-01-01', i + '-12-31'), p: g(i - 1 + '-01-01', i - 1 + (i === y ? t.slice(4) : '-12-31')), pl: i === y ? 'the same stretch last year' : 'the year before' }); }
+    const now = out[out.length - 1]; now.open = true; now.full = { week: 'This week', month: 'This month', year: 'This year' }[span] + ' so far'; if (!now.v) now.v = null;
+    for (const r of out) { if (r.v) break; r.v = null; }
     return out;
   };
-  /* current period so far vs the same stretch of the previous one */
-  GT.headline = function (span, metric, f) {
-    const t = D.key(), g = (a, b) => GT.metricBetween(metric, a, b, f); let a, pa, pb, name, prev;
-    if (span === 'day') { a = D.add(t, -6); pa = D.add(t, -13); pb = D.add(t, -7); name = 'Last 7 days'; prev = 'the 7 days before'; }
-    else if (span === 'week') { a = D.week(t); pa = D.add(a, -7); pb = D.add(t, -7); name = 'This week so far'; prev = 'same days last week'; }
-    else if (span === 'month') { a = t.slice(0, 8) + '01'; const d = D.parse(a); d.setMonth(d.getMonth() - 1); pa = D.key(d); const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); pb = pa.slice(0, 8) + String(Math.min(last, +t.slice(8))).padStart(2, '0'); name = 'This month so far'; prev = 'same days last month'; }
-    else { a = D.year(t) + '-01-01'; pa = (+D.year(t) - 1) + '-01-01'; pb = (+D.year(t) - 1) + t.slice(4); name = 'This year so far'; prev = 'same stretch last year'; }
-    const v = g(a, t), p = g(pa, pb); return { name, v, p, prev, pct: p ? (v / p - 1) * 100 : null };
-  };
+  /* One entry per session: the heaviest weight used (for assisted exercises the least help) and the most reps done with it */
+  GT.topSets = (id) => { const as = GT.ex(id).as; return GT.hist(id).map((x) => { const w = x.sets.map((q) => q.kg || 0), kg = as ? Math.min(...w) : Math.max(...w); return { d: x.d, kg, reps: Math.max(...x.sets.filter((q) => (q.kg || 0) === kg).map((q) => q.reps)) }; }); };
 
   /* ---------- Streaks ---------- */
   GT.activeDays = () => GT.memo('adays', () => { const s = new Set(); S.workouts.forEach((w) => s.add(w.d)); S.cardio.forEach((c) => s.add(c.d)); Object.keys(S.meals).forEach((d) => S.meals[d].length && s.add(d)); Object.keys(S.checkins).forEach((d) => s.add(d)); return s; });

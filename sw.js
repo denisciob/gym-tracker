@@ -1,5 +1,5 @@
 /* Offline support. Raise VERSION whenever any file of the app changes, so phones fetch the new one. */
-const VERSION = 'v8';
+const VERSION = 'v9';
 const APP = 'gt-app-' + VERSION, PHOTOS = 'gt-photos';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'fonts/archivo.woff', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'js/data/exercises.js', 'js/data/exercise-text.js', 'js/data/foods.js', 'js/data/reference.js', 'js/data/supplements.js', 'js/data/programs.js',

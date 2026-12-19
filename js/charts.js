@@ -27,28 +27,66 @@
   };
 
   const nice = (m) => { if (m <= 0) return 1; const e = Math.pow(10, Math.floor(Math.log10(m))); for (const k of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (k * e >= m) return k * e; return 10 * e; };
-  const ax = (v) => v >= 10000 ? fmt(v / 1000, 1) + 'k' : fmt(v, v < 10 ? 1 : 0);
+  const ax = (v) => v >= 1e6 ? fmt(v / 1e6, 1) + 'M' : v >= 10000 ? fmt(v / 1000, 1) + 'k' : fmt(v, v < 10 ? 1 : 0);
 
-  /* rows: [{l, full, v, p, pl, now}]. One bar per row; p is the value it is measured against, shown as a change in the text.
-     With prevName, p is drawn too, as a grey bar next to it (food: eaten next to target). */
-  GT.bars = function (rows, { unit = '', d = 0, prevName = '', nowName = unit || 'Value' } = {}) {
-    const W = 340, H = 178, L = 34, B = 22, T = 10, pw = W - L - 4, ph = H - T - B, two = !!prevName && rows.some((r) => r.p > 0);
-    const max = nice(Math.max(...rows.map((r) => Math.max(r.v, two ? r.p : 0)), 0)), y = (v) => T + ph - v / max * ph, bw = pw / rows.length, w = two ? Math.min(13, bw * 0.36) : Math.min(24, bw * 0.6);
-    const vs = (r) => r.p > 0 && !r.now ? (r.v / r.p - 1) * 100 : null, pct = (x) => `${x >= 0 ? '+' : ''}${fmt(x)}%`, cmp = !two && rows.some((r) => vs(r) != null);
-    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart' });
-    [0, 0.5, 1].forEach((k) => svg.append(s('line', { x1: L, x2: W - 4, y1: y(max * k), y2: y(max * k), class: k ? 'grid' : 'axis' }), s('text', { x: L - 5, y: y(max * k) + 3.5, class: 'tick', 'text-anchor': 'end' }, ax(max * k))));
-    const bar = (x, v, cls) => { if (!(v > 0)) return null; const yy = y(v), hh = T + ph - yy, rr = Math.min(4, hh, w / 2); return s('path', { class: cls, d: `M${x} ${T + ph}V${yy + rr}Q${x} ${yy} ${x + rr} ${yy}H${x + w - rr}Q${x + w} ${yy} ${x + w} ${yy + rr}V${T + ph}Z` }); };
-    const read = h('div.readout'), groups = [];
-    const pick = (i) => { const r = rows[i], c = vs(r); groups.forEach((g, k) => g.classList.toggle('on', k === i)); GT.put(read, h('b', `${fmt(r.v, d)} ${unit}`), h('span', r.full), two ? h('span.sub', `${fmt(r.p, d)} ${unit} ${r.pl}${c != null ? `, ${pct(c)}` : ''}`) : r.now ? h('span.sub', 'So far') : c != null ? h('span.sub', `${pct(c)} against ${r.pl}`) : null); };
-    rows.forEach((r, i) => {
-      const cx = L + bw * (i + 0.5), g = s('g', { class: 'bgrp', onclick: () => pick(i) }, s('rect', { x: L + bw * i, y: T, width: bw, height: ph + B, fill: 'transparent' }),
-        two ? bar(cx - w - 1, r.p, 'bprev') : null, bar(two ? cx + 1 : cx - w / 2, r.v, 'bnow'), s('text', { x: cx, y: H - 7, class: 'tick', 'text-anchor': 'middle' }, r.l));
-      groups.push(g); svg.append(g);
-    });
-    const el = h('div.chartbox', read, svg, two ? h('div.legend', h('span', h('i.k1'), nowName), h('span', h('i.k2'), prevName)) : null,
-      h('details.nums', h('summary', 'Show numbers'), h('table', h('tr', h('th', 'Period'), h('th', nowName), two ? h('th', prevName) : cmp ? h('th', 'Change') : null), rows.map((r) => h('tr', h('td', r.full), h('td', fmt(r.v, d)), two ? h('td', fmt(r.p, d)) : cmp ? h('td', r.now ? 'so far' : vs(r) != null ? pct(vs(r)) : '–') : null)))));
+  const gridY = (svg, W, L, R, max, y) => [0, 0.5, 1].forEach((k) => svg.append(s('line', { x1: L, x2: W - R, y1: y(max * k), y2: y(max * k), class: k ? 'grid' : 'axis' }), s('text', { x: L - 5, y: y(max * k) + 3.5, class: 'tick', 'text-anchor': 'end' }, ax(max * k))));
+  const colPath = (x, w, v, y, y0) => { const yy = y(v), rr = Math.min(4, y0 - yy, w / 2); return `M${x} ${y0}V${yy + rr}Q${x} ${yy} ${x + rr} ${yy}H${x + w - rr}Q${x + w} ${yy} ${x + w} ${yy + rr}V${y0}Z`; };
+  const pct = (v, p) => { const x = Math.round((v / p - 1) * 100); return { t: `${x > 0 ? '+' : ''}${fmt(x)}%`, c: x > 0 ? 'up' : x < 0 ? 'dn' : '' }; };
+
+  /* Line over days, weeks, months or years. rows: GT.series. Tapping a point shows its value on top and, next to the point, the change since the moment before.
+     A period that is still running is an empty circle on a dotted line, so it does not read as a drop. */
+  GT.periodLine = function (rows, { unit = '', d = 0 } = {}) {
+    const W = 340, H = 206, L = 36, R = 8, T = 28, B = 42, y0 = H - B, bw = (W - L - R) / rows.length, X = (i) => L + bw * (i + 0.5), at = rows.map((r, i) => i).filter((i) => rows[i].v != null);
+    if (!at.length) return h('p.empty', 'No data for this choice yet.');
+    const max = nice(Math.max(...at.map((i) => rows[i].v))), Y = (v) => y0 - v / max * (y0 - T), chg = (r) => r.v != null && r.p > 0 ? pct(r.v, r.p) : null;
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart tap', role: 'img', 'aria-label': 'Line chart. The numbers are in the table below.' }), open = !!rows[at[at.length - 1]].open, pt = (i) => `${X(i).toFixed(1)} ${Y(rows[i].v).toFixed(1)}`, full = open ? at.slice(0, -1) : at, path = 'M' + full.map(pt).join('L');
+    gridY(svg, W, L, R, max, Y); if (full.length > 1) svg.append(s('path', { d: `${path}L${X(full[full.length - 1])} ${y0}L${X(full[0])} ${y0}Z`, class: 'area' }), s('path', { d: path, class: 'line' }));
+    if (open && full.length) svg.append(s('path', { d: `M${pt(full[full.length - 1])}L${pt(at[at.length - 1])}`, class: 'line open' }));
+    const ticks = rows.map((r, i) => s('text', { x: X(i), y: H - 7, class: 'tick', 'text-anchor': 'middle' }, r.l)), dots = at.map((i) => s('circle', { cx: X(i), cy: Y(rows[i].v), r: 4.5, class: 'cur' + (rows[i].open ? ' open' : '') })), lab = s('text', { class: 'pct', 'text-anchor': 'middle' }), read = h('div.readout.big'); svg.append(...ticks, ...dots, lab);
+    const pick = (k) => {
+      const i = at[k], r = rows[i], c = chg(r), y = Y(r.v), a = k ? rows[at[k - 1]].v : null, b = k < at.length - 1 ? rows[at[k + 1]].v : null;
+      ticks.forEach((t, n) => t.classList.toggle('on', n === i)); dots.forEach((o, n) => o.setAttribute('r', n === k ? 7 : 4.5));
+      /* peaks carry the label above, dips below; on a slope it goes above, on the side the line is not coming from */
+      const dip = (a == null || a > r.v) && (b == null || b > r.v) && (a != null || b != null), peak = (a == null || a <= r.v) && (b == null || b <= r.v), dx = dip || peak ? 0 : a < r.v ? -15 : 15;
+      lab.textContent = c ? c.t : ''; lab.setAttribute('class', 'pct ' + (c ? c.c : '')); lab.setAttribute('x', Math.min(W - 20, Math.max(L + 16, X(i) + dx))); lab.setAttribute('y', dip ? y + 22 : y - 13);
+      GT.put(read, h('b', `${fmt(r.v, d)} ${unit}`), h('span', r.full), h('span.sub', c ? [h('b', { class: c.c }, c.t), ` against ${r.pl}`] : 'Nothing earlier to compare with'));
+    };
+    const move = (e) => { const b = svg.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * W; let n = 0; at.forEach((i, k) => { if (Math.abs(X(i) - x) < Math.abs(X(at[n]) - x)) n = k; }); pick(n); };
+    svg.addEventListener('pointerdown', move); svg.addEventListener('pointermove', (e) => { if (e.pressure) move(e); }); pick(at.length - 1);
+    return h('div.chartbox', read, svg, h('details.nums', h('summary', 'Show numbers'), h('table', h('tr', h('th', 'Period'), h('th', unit || 'Value'), h('th', 'Change')), at.map((i) => { const r = rows[i], c = chg(r); return h('tr', h('td', r.full), h('td', fmt(r.v, d)), h('td', c ? h('span', { class: c.c }, c.t) : '–')); }))));
+  };
+
+  /* One exercise over time: height is the weight, the number in the circle is the reps. Without any weight (pull-ups, hangs) height is the reps.
+     The last 13 or so sessions fit; older ones are a swipe away. */
+  GT.repTime = function (id) {
+    const e = GT.ex(id), P = GT.topSets(id).slice(-80), n = P.length; if (!n) return h('p.empty', 'No sets logged for this exercise yet.');
+    const u = e.t === 'time' ? 's' : e.t === 'dist' ? 'm' : 'reps', one = (x) => x === 1 && u === 'reps' ? 'rep' : u, bare = P.every((q) => !q.kg), name = (kg) => kg ? 'with ' + GT.kgText(id, kg) : bare ? '' : e.bw ? 'body weight' : 'no weight', day = (d) => D.show(d, { weekday: 'short', day: 'numeric', month: 'short', year: D.year(d) === D.year(D.key()) ? undefined : 'numeric' }), D = GT.D;
+    const val = (q) => bare ? q.reps : q.kg, ws = [...new Set(P.map(val))].sort((a, b) => a - b), lo = ws[0], hi = ws[ws.length - 1];
+    const A = 40, V = 300, T = 34, H = hi === lo ? 116 : 212, y0 = H - 44, step = n > 13 ? 22.5 : Math.min(44, (V - 28) / Math.max(1, n - 1)), U = Math.max(V, 28 + step * (n - 1)), X = (i) => 14 + step * i;
+    const Y = (kg) => hi === lo ? (T + y0) / 2 : T + (e.as ? kg - lo : hi - kg) / (hi - lo) * (y0 - T);
+    const axis = s('svg', { viewBox: `0 0 ${A} ${H}`, class: 'chart', style: 'width:100%' }, s('text', { x: A - 6, y: 11, class: 'tick', 'text-anchor': 'end' }, bare ? u : 'kg')), svg = s('svg', { viewBox: `0 0 ${U} ${H}`, class: 'chart', role: 'group', 'aria-label': 'Weight and reps in each session', style: `width:${U / V * 100}%` });
+    let used = []; [hi, lo, ...ws].forEach((kg) => { if (used.some((k) => Math.abs(Y(k) - Y(kg)) < (ws.length > 6 ? 28 : 15))) return; used.push(kg); axis.append(s('text', { x: A - 6, y: Y(kg) + 4, class: 'tick', 'text-anchor': 'end' }, kg || !e.bw || bare ? GT.kg(kg) : 'Body')); svg.append(s('line', { x1: 0, x2: U, y1: Y(kg), y2: Y(kg), class: 'grid' })); });
+    svg.append(s('path', { class: 'steps', d: 'M' + P.map((q, i) => `${X(i).toFixed(1)} ${Y(val(q)).toFixed(1)}`).join('L') }));
+    let lx = -99; P.forEach((q, i) => { if (i && q.d.slice(0, 7) === P[i - 1].d.slice(0, 7)) return; if (X(i) - lx < 30) return; lx = X(i); svg.append(s('text', { x: X(i), y: H - 8, class: 'tick', 'text-anchor': i || n === 1 ? 'middle' : 'start', dx: i || n === 1 ? 0 : -10 }, D.show(q.d, { month: 'short' }))); });
+    const read = h('div.readout.big'), dots = [];
+    const pick = (i) => {
+      const q = P[i], b = P[i - 1], dk = b ? +(q.kg - b.kg).toFixed(2) : 0, dr = b ? q.reps - b.reps : 0, sg = (x) => x > 0 ? '+' : '-', good = e.as ? dk < 0 : dk > 0;
+      dots.forEach((o, k) => o.classList.toggle('on', k === i));
+      GT.put(read, h('b', `${q.reps} ${one(q.reps)}`), h('span', name(q.kg)), h('span.sub', day(q.d) + '. ', !b ? 'Your first session here' : dk ? [h('b', { class: good ? 'up' : 'dn' }, `${sg(dk)}${GT.kg(Math.abs(dk))} kg`), dr ? ` and ${sg(dr)}${Math.abs(dr)} ${one(Math.abs(dr))}` : '', ' since last time'] : dr ? [h('b', { class: dr > 0 ? 'up' : 'dn' }, `${sg(dr)}${Math.abs(dr)} ${one(Math.abs(dr))}`), ' since last time'] : 'Same as last time'));
+    };
+    P.forEach((q, i) => { const o = s('g', { class: 'rep', onclick: () => pick(i) }, s('rect', { x: X(i) - step / 2, y: 0, width: step, height: H, fill: 'transparent' }), s('circle', { cx: X(i), cy: Y(val(q)), r: 10.5 }), s('text', { x: X(i), y: Y(val(q)) + 4, 'text-anchor': 'middle', style: q.reps > 99 ? 'font-size:9.5px' : null }, q.reps)); dots.push(o); svg.append(o); });
+    pick(n - 1); const sc = h('div.reps-x', svg), box = h('div.chartbox', read, h('div.reps', h('div', axis), sc), h('p.mutedt', `${bare ? `The ${u === 'reps' ? 'most reps' : u === 's' ? 'longest time' : 'longest distance'} of each session.` : `Height is the weight, the number is the ${u === 'reps' ? 'reps' : u === 's' ? 'seconds' : 'metres'} of your best set.`}${e.as ? ' The weight is assistance, so the line climbs as you need less.' : ''}${n > 13 ? ' Swipe for older sessions.' : ''}`));
+    requestAnimationFrame(() => { sc.scrollLeft = sc.scrollWidth; }); return box;
+  };
+
+  /* Pairs of bars, a value next to its target. rows: [{l, full, v, p, pl}] */
+  GT.bars = function (rows, { unit = '', d = 0, prevName, nowName } = {}) {
+    const W = 340, H = 178, L = 34, B = 22, T = 10, pw = W - L - 4, y0 = H - B, max = nice(Math.max(...rows.map((r) => Math.max(r.v, r.p)), 0)), y = (v) => y0 - v / max * (y0 - T), bw = pw / rows.length, w = Math.min(13, bw * 0.36);
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart' }), read = h('div.readout'), groups = [], bar = (x, v, cls) => v > 0 ? s('path', { class: cls, d: colPath(x, w, v, y, y0) }) : null; gridY(svg, W, L, 4, max, y);
+    const pick = (i) => { const r = rows[i]; groups.forEach((g, k) => g.classList.toggle('on', k === i)); GT.put(read, h('b', `${fmt(r.v, d)} ${unit}`), h('span', r.full), h('span.sub', `${fmt(r.p, d)} ${unit} ${r.pl}${r.p ? `, ${pct(r.v, r.p).t}` : ''}`)); };
+    rows.forEach((r, i) => { const cx = L + bw * (i + 0.5), g = s('g', { class: 'bgrp', onclick: () => pick(i) }, s('rect', { x: L + bw * i, y: T, width: bw, height: H - T, fill: 'transparent' }), bar(cx - w - 1, r.p, 'bprev'), bar(cx + 1, r.v, 'bnow'), s('text', { x: cx, y: H - 7, class: 'tick', 'text-anchor': 'middle' }, r.l)); groups.push(g); svg.append(g); });
     let last = rows.length - 1; while (last > 0 && !rows[last].v) last--; pick(rows[last].v ? last : rows.length - 1);
-    return el;
+    return h('div.chartbox', read, svg, h('div.legend', h('span', h('i.k1'), nowName), h('span', h('i.k2'), prevName)), h('details.nums', h('summary', 'Show numbers'), h('table', h('tr', h('th', 'Period'), h('th', nowName), h('th', prevName)), rows.map((r) => h('tr', h('td', r.full), h('td', fmt(r.v, d)), h('td', fmt(r.p, d)))))));
   };
 
   /* pts: [{d:'YYYY-MM-DD', v}], line2 optional dots, target optional */

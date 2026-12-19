@@ -3,23 +3,37 @@
   const GT = window.GT, { h, D, S, fmt, icon, mat, btn, row } = GT;
   const st = { span: 'week', metric: 'vol', scope: 'all', m: 'chest', ex: null, cal: null };
 
+  const usedEx = () => Object.keys(GT.useCount()).map((id) => [id, GT.ex(id).n]).sort((a, b) => a[1] < b[1] ? -1 : 1);
+
   function compare() {
     const box = h('div', { class: 'stack' });
     const draw = () => {
-      const lift = st.metric !== 'min' && st.metric !== 'km', f = lift && st.scope === 'm' ? { m: st.m } : lift && st.scope === 'ex' && st.ex ? { ex: st.ex } : {}, [name, unit] = GT.METRICS[st.metric], rows = GT.series(st.span, st.metric, f), hd = GT.headline(st.span, st.metric, f), dec = st.metric === 'km' ? 1 : 0;
+      const lift = st.metric !== 'min' && st.metric !== 'km', f = lift && st.scope === 'm' ? { m: st.m } : lift && st.scope === 'ex' && st.ex ? { ex: st.ex } : {}, [, unit] = GT.METRICS[st.metric];
       GT.put(box, GT.seg([['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['year', 'Years']], st.span, (v) => { st.span = v; draw(); }), GT.chips(['vol', 'min', 'km'].map((k) => [k, GT.METRICS[k][0]]), st.metric, (v) => { st.metric = v; draw(); }),
-        lift ? h('div.grid2', GT.select([['all', 'Everything'], ['m', 'One muscle'], ['ex', 'One exercise']], st.scope, (v) => { st.scope = v; if (v === 'ex' && !st.ex) st.ex = GT.activeLifts()[0] || Object.keys(GT.useCount())[0]; draw(); }), st.scope === 'm' ? GT.select(Object.entries(GT.MUSCLES), st.m, (v) => { st.m = v; draw(); }) : st.scope === 'ex' ? GT.select(Object.keys(GT.useCount()).map((id) => [id, GT.ex(id).n]).sort((a, b) => a[1] < b[1] ? -1 : 1), st.ex, (v) => { st.ex = v; draw(); }) : h('span')) : null,
-        h('div', h('b', { style: { 'font-size': '27px', 'font-weight': 800, 'font-stretch': '110%' } }, `${fmt(hd.v, dec)} ${unit}`), h('p', h('span.mutedt', hd.name + '. '), hd.pct != null ? [h('b', { class: hd.pct >= 0 ? 'up' : 'dn' }, `${hd.pct >= 0 ? '+' : ''}${fmt(hd.pct)}%`), h('span.mutedt', ` against ${fmt(hd.p, dec)} ${unit}, ${hd.prev}`)] : h('span.mutedt', `Nothing to compare with, ${hd.prev}.`))),
-        rows.some((r) => r.v || r.p) ? GT.bars(rows, { unit, d: dec }) : h('p.empty', 'No data for this choice yet.'), st.metric === 'vol' ? h('p.mutedt', 'Volume is reps × sets × kg, without warm-ups.') : null);
+        lift ? h('div.grid2', GT.select([['all', 'Everything'], ['m', 'One muscle'], ['ex', 'One exercise']], st.scope, (v) => { st.scope = v; if (v === 'ex' && !st.ex) st.ex = GT.activeLifts()[0] || Object.keys(GT.useCount())[0]; draw(); }), st.scope === 'm' ? GT.select(Object.entries(GT.MUSCLES), st.m, (v) => { st.m = v; draw(); }) : st.scope === 'ex' ? GT.select(usedEx(), st.ex, (v) => { st.ex = v; draw(); }) : h('span')) : null,
+        GT.periodLine(GT.series(st.span, st.metric, f), { unit, d: st.metric === 'km' ? 1 : 0 }), st.metric === 'vol' ? h('p.mutedt', 'Volume is reps × sets × kg, without warm-ups.') : null);
     }; draw(); return box;
   }
 
+  /* Weight and reps of one exercise */
+  function exercise() {
+    const ids = usedEx(), box = h('div', { class: 'stack' }); if (!ids.length) return h('p.empty', 'Log a workout to see this chart.');
+    if (!GT.useCount()[st.wr]) st.wr = GT.activeLifts().find((id) => { const e = GT.ex(id); return !e.t && !e.bw; }) || ids[0][0];
+    const draw = () => GT.put(box, GT.select(ids, st.wr, (v) => { st.wr = v; draw(); }), GT.repTime(st.wr)); draw(); return box;
+  }
+
+  /* Calendar, coloured by workout. "Upper 1" and "Upper 2" share a colour; colours go by the order the workouts first appeared, so they never change. */
+  const kind = (n) => /^(Morning|Afternoon|Evening) workout$/.test(n) ? 'Other' : n.replace(/ copy$/i, '').replace(/[\s-]+(\d+|[A-D]|I{1,3}|IV)$/, '').trim() || n;
   function calendar() {
-    const box = h('div', { class: 'stack', style: { gap: '10px' } }), t = D.key(); st.cal = st.cal || D.month(t); const vols = S.workouts.map((w) => GT.stats(w).vol).filter(Boolean).sort((a, b) => a - b), q = (p) => vols[Math.floor(vols.length * p)] || 1, lv = (v) => !v ? '' : v < q(0.33) ? 'l1' : v < q(0.67) ? 'l2' : 'l3', byD = {}; S.workouts.forEach((w) => { byD[w.d] = (byD[w.d] || 0) + (GT.stats(w).vol || 1); }); const run = new Set(S.cardio.map((c) => c.d));
+    const box = h('div', { class: 'stack', style: { gap: '10px' } }), t = D.key(), run = new Set(S.cardio.map((c) => c.d)), byD = {}, order = []; st.cal = st.cal || D.month(t);
+    [...S.workouts].sort((a, b) => a.start - b.start).forEach((w) => { const k = kind(w.n); if (k !== 'Other' && !order.includes(k)) order.push(k); const l = byD[w.d] = byD[w.d] || []; if (!l.includes(k)) l.push(k); });
+    const no = (k) => { const i = order.indexOf(k); return i < 0 || i > 4 ? 0 : i + 1; };
     const draw = () => {
-      const first = st.cal + '-01', n = new Date(+st.cal.slice(0, 4), +st.cal.slice(5), 0).getDate(), mv = (k) => { const d = D.parse(first); d.setMonth(d.getMonth() + k); st.cal = D.month(D.key(d)); draw(); }, cells = [...Array(D.dow(first))].map(() => h('span'));
-      for (let i = 0; i < n; i++) { const d = D.add(first, i); cells.push(h('button' + (byD[d] ? '.' + lv(byD[d]) : '') + (run.has(d) ? '.run' : '') + (d === t ? '.now' : ''), { disabled: d > t, 'aria-label': D.show(d) + (byD[d] ? ', trained' : ''), onclick: () => dayInfo(d) }, i + 1)); }
-      GT.put(box, h('div', { style: { display: 'flex', 'align-items': 'center' } }, h('button.iconbtn', { onclick: () => mv(-1), 'aria-label': 'Previous month' }, icon('back')), h('b.grow', { style: { 'text-align': 'center' } }, D.show(first, { month: 'long', year: 'numeric' })), h('button.iconbtn', { onclick: () => mv(1), 'aria-label': 'Next month', disabled: st.cal >= D.month(t) }, icon('next'))), h('div.cal', D.DAYS.map((x) => h('span', x[0])), cells), h('div.legend', h('span', h('i', { style: { background: 'color-mix(in srgb, var(--accent) 35%, var(--surface))' } }), 'Lighter'), h('span', h('i.k1'), 'Heavier'), h('span', h('i', { style: { background: 'var(--c2)', 'border-radius': '6px' } }), 'Cardio')));
+      const first = st.cal + '-01', n = new Date(+st.cal.slice(0, 4), +st.cal.slice(5), 0).getDate(), mv = (k) => { const d = D.parse(first); d.setMonth(d.getMonth() + k); st.cal = D.month(D.key(d)); draw(); }, cells = [...Array(D.dow(first))].map(() => h('span')), seen = new Set(); let ran = false;
+      for (let i = 0; i < n; i++) { const d = D.add(first, i), ks = byD[d] || []; ks.forEach((k) => seen.add(k)); ran = ran || run.has(d); cells.push(h('button' + (ks.length ? '.w' + no(ks[0]) : '') + (run.has(d) ? '.run' : '') + (d === t ? '.now' : ''), { disabled: d > t, style: ks.length > 1 ? { background: `linear-gradient(135deg, var(--w${no(ks[0])}) 50%, var(--w${no(ks[1])}) 50%)` } : null, 'aria-label': [D.show(d), ...ks, run.has(d) ? 'cardio' : ''].filter(Boolean).join(', '), onclick: () => dayInfo(d) }, i + 1)); }
+      const named = order.filter((k) => seen.has(k) && no(k)), rest = [...seen].some((k) => !no(k)), key = (bg, l, r) => h('span', h('i', { style: { background: bg, 'border-radius': r || null } }), l);
+      GT.put(box, h('div', { style: { display: 'flex', 'align-items': 'center' } }, h('button.iconbtn', { onclick: () => mv(-1), 'aria-label': 'Previous month' }, icon('back')), h('b.grow', { style: { 'text-align': 'center' } }, D.show(first, { month: 'long', year: 'numeric' })), h('button.iconbtn', { onclick: () => mv(1), 'aria-label': 'Next month', disabled: st.cal >= D.month(t) }, icon('next'))), h('div.cal', D.DAYS.map((x) => h('span', x[0])), cells),
+        named.length || rest || ran ? h('div.legend', named.map((k) => key(`var(--w${no(k)})`, k)), rest ? key('var(--w0)', 'Other') : null, ran ? key('var(--c2)', 'Cardio', '6px') : null) : null);
     }; draw();
     return box;
   }
@@ -30,7 +44,7 @@
   GT.muscleSheet = function (m) {
     const q = GT.muscles()[m], pf = GT.personalFactor(m), ids = GT.activeLifts().filter((id) => GT.ex(id).p.includes(m)), best = (GT.BEST[m] || []).filter((x) => !ids.includes(x)).slice(0, 3);
     GT.sheet(GT.MUSCLES[m], [h('div', h('span.tag.' + ({ lag: 'bad', low: 'warn', high: 'warn', strong: 'info', ok: 'good' }[q.st] || ''), GT.STATUS[q.st])), GT.gauge(q.v ? q.pos : null, { value: fmt(q.v, 1), unit: 'sets a week', label: q.v ? GT.ZONE[q.zone] : 'Not trained' }), h('p.mutedt', `Your green zone: ${fmt(q.z.optLow)} to ${fmt(q.z.optHigh)} hard sets a week.`, pf.n && Math.abs(pf.f - 1) > 0.03 ? ` Tuned ${pf.f > 1 ? 'up' : 'down'} by ${fmt(Math.abs(pf.f - 1) * 100)}% from your own progress.` : ''),
-      GT.bars(GT.series('week', 'sets', { m }), { unit: 'sets', d: 1 }), q.lift ? h('div', h('h3', 'Strength'), h('p', `${GT.ex(q.lift.ex).n}: ${GT.LEVELS[GT.levelOf(q.lift.score)]}`, q.gap != null ? h('span.mutedt', Math.abs(q.gap) < 4 ? ', in line with your other muscles.' : q.gap > 0 ? ', ahead of your other muscles.' : ', behind your other muscles.') : null)) : null, q.trend != null ? h('p', h('b', { class: q.trend >= 0.3 ? 'up' : q.trend <= -0.3 ? 'dn' : '' }, `${q.trend >= 0 ? '+' : ''}${fmt(q.trend, 1)}%`), h('span.mutedt', ' strength per 4 weeks, recent trend')) : null,
+      GT.periodLine(GT.series('week', 'sets', { m }), { unit: 'sets', d: 1 }), q.lift ? h('div', h('h3', 'Strength'), h('p', `${GT.ex(q.lift.ex).n}: ${GT.LEVELS[GT.levelOf(q.lift.score)]}`, q.gap != null ? h('span.mutedt', Math.abs(q.gap) < 4 ? ', in line with your other muscles.' : q.gap > 0 ? ', ahead of your other muscles.' : ', behind your other muscles.') : null)) : null, q.trend != null ? h('p', h('b', { class: q.trend >= 0.3 ? 'up' : q.trend <= -0.3 ? 'dn' : '' }, `${q.trend >= 0 ? '+' : ''}${fmt(q.trend, 1)}%`), h('span.mutedt', ' strength per 4 weeks, recent trend')) : null,
       ids.length ? h('div', h('h3', 'You train it with'), h('div.rows', ids.map((id) => row(GT.ex(id).n, GT.ex(id).eq, null, () => { GT.closeSheets(); GT.go('#/exercise/' + encodeURIComponent(id)); }, GT.exPic(GT.ex(id)))))) : null, best.length ? h('div', h('h3', 'Best for growth'), h('div.rows', best.map((id) => row(GT.ex(id).n, GT.ex(id).eq, null, () => { GT.closeSheets(); GT.go('#/exercise/' + encodeURIComponent(id)); }, GT.exPic(GT.ex(id)))))) : null], { full: true });
   };
   function muscles() {
@@ -67,7 +81,7 @@
 
   GT.page('progress', function (tab = 'charts') {
     const out = [GT.head('Progress'), h('div.tabs', GT.seg([['charts', 'Charts'], ['muscles', 'Muscles'], ['strength', 'Strength'], ['reports', 'Reports']], tab, (v) => GT.go('#/progress/' + v)))];
-    if (tab === 'charts') out.push(mat('Compare', compare()), mat('Training days', calendar())); if (tab === 'muscles') out.push(...muscles()); if (tab === 'strength') out.push(...strength()); if (tab === 'reports') out.push(...reports());
+    if (tab === 'charts') out.push(mat('Compare', compare()), mat('Weight and reps', exercise()), mat('Training days', calendar())); if (tab === 'muscles') out.push(...muscles()); if (tab === 'strength') out.push(...strength()); if (tab === 'reports') out.push(...reports());
     return h('div.page', out);
   });
 })();
