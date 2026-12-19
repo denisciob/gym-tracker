@@ -12,7 +12,7 @@
   };
   const exText = new Map();
   GT.searchEx = function (q, f = {}) {
-    const words = GT.norm(q || '').split(' ').filter(Boolean);
+    const words = GT.norm(q || '').split(' ').filter(Boolean).map((w) => w.length > 3 ? w.replace(/s$/, '') : w); // "raises" also finds "raise"
     const out = [];
     for (const e of GT.allEx()) {
       if (e.hidden) continue;

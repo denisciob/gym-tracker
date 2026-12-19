@@ -52,8 +52,8 @@
     /* single-muscle lifts, used for the muscle balance only */
     'Barbell_Curl': [0.56, 0.34], 'EZ-Bar_Curl': [0.54, 0.33], 'Dumbbell_Bicep_Curl': [0.24, 0.14], 'Dumbbell_Alternate_Bicep_Curl': [0.25, 0.15], 'Seated_Dumbbell_Curl': [0.23, 0.14], 'Hammer_Curls': [0.28, 0.16],
     'Incline_Dumbbell_Curl': [0.2, 0.12], 'Preacher_Curl': [0.5, 0.3], 'Machine_Preacher_Curls': [0.55, 0.33], 'Standing_Biceps_Cable_Curl': [0.6, 0.36], 'x_cable-curl-bar': [0.6, 0.36], 'x_bayesian-cable-curl': [0.22, 0.13],
-    'EZ-Bar_Skullcrusher': [0.5, 0.3], 'Triceps_Pushdown': [0.62, 0.38], 'Triceps_Pushdown_-_Rope_Attachment': [0.55, 0.34], 'Cable_Rope_Overhead_Triceps_Extension': [0.5, 0.31], 'x_overhead-cable-triceps-extension-bar': [0.55, 0.34], 'x_single-arm-overhead-cable-extension': [0.22, 0.13],
-    'Side_Lateral_Raise': [0.16, 0.095], 'Seated_Side_Lateral_Raise': [0.15, 0.09], 'x_cable-lateral-raise': [0.14, 0.08], 'x_machine-lateral-raise': [0.65, 0.42],
+    'EZ-Bar_Skullcrusher': [0.5, 0.3], 'Triceps_Pushdown': [0.62, 0.38], 'Triceps_Pushdown_-_Rope_Attachment': [0.55, 0.34], 'Cable_Rope_Overhead_Triceps_Extension': [0.5, 0.31], 'x_overhead-cable-triceps-extension-bar': [0.55, 0.34], 'x_single-arm-overhead-cable-extension': [0.22, 0.13], 'x_single-arm-cuffed-cable-triceps-extension': [0.24, 0.14],
+    'Side_Lateral_Raise': [0.16, 0.095], 'Seated_Side_Lateral_Raise': [0.15, 0.09], 'x_cable-lateral-raise': [0.14, 0.08], 'x_cuffed-cable-lateral-raise': [0.14, 0.08], 'x_machine-lateral-raise': [0.65, 0.42],
     'Face_Pull': [0.55, 0.35], 'Reverse_Machine_Flyes': [0.8, 0.5], 'Reverse_Flyes': [0.16, 0.1], 'x_cable-reverse-fly-crossed': [0.16, 0.1],
     'Butterfly': [1.0, 0.6], 'Dumbbell_Flyes': [0.28, 0.17], 'Incline_Dumbbell_Flyes': [0.26, 0.16], 'x_seated-cable-fly': [0.34, 0.2], 'Cable_Crossover': [0.34, 0.2],
     'Leg_Extensions': [1.15, 0.85], 'Seated_Leg_Curl': [0.85, 0.6], 'Lying_Leg_Curls': [0.7, 0.48], 'Standing_Calf_Raises': [1.9, 1.4], 'Seated_Calf_Raise': [1.05, 0.8], 'Calf_Press_On_The_Leg_Press_Machine': [2.4, 1.8], 'Smith_Machine_Calf_Raise': [1.7, 1.25],
