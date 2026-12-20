@@ -8,7 +8,19 @@
   const pickList = (opts, val, on) => { const el = h('div.choice'); opts.forEach(([v, t, sub]) => el.append(h('button', { type: 'button', 'aria-pressed': String(v === val), onclick: (e) => { el.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); on(v); } }, h('b', t), sub ? h('small', sub) : null))); return el; };
   GT.pickList = pickList;
 
+  /* Three screens about what the app does, before the questions */
+  const intro = function () {
+    let k = 0; const ex = h('span.tag', 'Example'), rows = [38, 41, 40, 45, 47, 52].map((v, i, a) => ({ l: ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][i], full: ['July', 'August', 'September', 'October', 'November', 'December'][i], v: v * 1000, p: i ? a[i - 1] * 1000 : 0, pl: 'the month before' }));
+    const slides = [[() => GT.gauge(51, { value: '12,480', unit: 'kg', label: 'Optimal volume' }), 'Know when you did enough', 'Tick your sets and the dial shows if the workout was too little, right, or too much. The zones come from muscle growth studies.'],
+      [() => { const c = GT.periodLine(rows, { unit: 'kg' }); c.querySelector('details').remove(); return c; }, 'Watch yourself get stronger', 'Volume, weight and reps over days, weeks, months and years. The app also finds the muscles that lag and says what to change.'],
+      [() => h('div.fsum', GT.ring(0.62, [h('b', '820'), h('small', 'kcal left')]), h('div', GT.meter('Protein', 112, 150, 'g', 'var(--accent)'), GT.meter('Carbs', 160, 260, 'g', 'var(--c2)'), GT.meter('Fat', 48, 75, 'g', 'var(--c3)'))), 'Food and supplements too', 'Calories and macros for your goal, and what each supplement really does. Everything stays on your phone, with no account.']];
+    const dots = h('div.idots', slides.map(() => h('i'))), go = btn('Continue', () => k < 2 ? pg.scrollTo({ left: (k + 1) * pg.clientWidth, behavior: 'smooth' }) : end(), 'wide'), demo = h('button.link', { onclick: () => GT.setDemo(true) }, 'Look around with demo data first'), end = () => { W.intro = 1; GT.render(); window.scrollTo(0, 0); };
+    const pg = h('div.ipager', slides.map(([, t, p], i) => h('section', h('div.ivis'), h('h1', t), h('p.lead', p)))), draw = () => { [...dots.children].forEach((d, i) => d.classList.toggle('on', i === k)); go.textContent = k < 2 ? 'Continue' : 'Set up my app'; demo.style.visibility = k < 2 ? 'hidden' : ''; const v = pg.children[k].firstChild; if (!v.firstChild) GT.put(v, slides[k][0](), ex.cloneNode(true)); };
+    pg.addEventListener('scroll', () => { const n = Math.round(pg.scrollLeft / (pg.clientWidth || 1)); if (n !== k && slides[n]) { k = n; draw(); } }, { passive: true }); draw();
+    return h('div.welcome.intro', h('div.ihead', h('img', { src: 'icons/icon-192.png', alt: '', width: 34, height: 34 }), h('b', 'Gym Tracker'), h('button.link', { onclick: end }, 'Skip')), pg, dots, go, demo);
+  };
   GT.page('welcome', { bare: 1 }, function () {
+    if (!W.intro) return intro();
     const next = () => { W.step++; GT.render(); window.scrollTo(0, 0); }, back = () => { W.step--; GT.render(); }, out = [];
     const foot = (label, f, skip) => h('div.btns.eq', W.step ? btn('Back', back, 'ghost') : null, skip || null, btn(label, f));
     if (W.step === 0) out.push(h('h1', 'What are you training for?'), h('p.mutedt', 'This sets your calories, protein and supplement advice. You can change it any time.'), pickList(Object.entries(GT.GOALS).map(([k, g]) => [k, g.n, g.t]), W.goal, (v) => { W.goal = v; }), foot('Next', next), h('button.link', { onclick: () => GT.setDemo(true) }, 'Look around with demo data first'));

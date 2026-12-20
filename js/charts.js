@@ -10,11 +10,11 @@
   GT.dialColor = dialColor;
 
   /* Semicircular dial. pos 0..100 or null */
-  GT.gauge = function (pos, { value = '', unit = '', label = '', small = false } = {}) {
+  GT.gauge = function (pos, { value = '', unit = '', label = '', small = false, from = 0 } = {}) {
     const W = 300, cx = 150, cy = 150, r = 118, g = s('g'), n = 90;
     for (let i = 0; i < n; i++) g.append(s('path', { d: arc(cx, cy, r, i * 2, (i + 1) * 2 + (i < n - 1 ? 0.4 : 0)), stroke: dialColor((i + 0.5) / n * 100), 'stroke-width': 24, fill: 'none' }));
     const tick = [18, 36, 64, 82].map((p) => { const [a, b] = pol(cx, cy, r - 16, p * 1.8), [c, d] = pol(cx, cy, r + 16, p * 1.8); return s('line', { x1: a, y1: b, x2: c, y2: d, stroke: 'var(--surface)', 'stroke-width': 3 }); });
-    const needle = s('g', { class: 'needle', style: `transform-origin:${cx}px ${cy}px;transform:rotate(-90deg)` }, s('path', { d: `M${cx - 5} ${cy}L${cx} ${cy - r + 4}L${cx + 5} ${cy}Z`, fill: 'var(--ink)' }), s('circle', { cx, cy, r: 9, fill: 'var(--ink)' }), s('circle', { cx, cy, r: 3.5, fill: 'var(--surface)' }));
+    const needle = s('g', { class: 'needle', style: `transform-origin:${cx}px ${cy}px;transform:rotate(${from * 1.8 - 90}deg)` }, s('path', { d: `M${cx - 5} ${cy}L${cx} ${cy - r + 4}L${cx + 5} ${cy}Z`, fill: 'var(--ink)' }), s('circle', { cx, cy, r: 9, fill: 'var(--ink)' }), s('circle', { cx, cy, r: 3.5, fill: 'var(--surface)' }));
     const el = h('div.gauge' + (small ? '.small' : ''), s('svg', { viewBox: `0 0 ${W} 166`, role: 'img', 'aria-label': `${label} volume. ${value} ${unit}` }, g, ...tick, pos == null ? null : needle),
       h('div.gauge-val', h('b', value), unit ? h('span', unit) : null), label ? h('div.gauge-lab', { style: { '--c': pos == null ? 'var(--muted)' : GT.ZONE_CSS[GT.zoneOf(pos)] } }, label) : null);
     if (pos != null) requestAnimationFrame(() => requestAnimationFrame(() => { needle.style.transform = `rotate(${clamp(pos, 0, 100) * 1.8 - 90}deg)`; }));
@@ -40,7 +40,7 @@
     if (!at.length) return h('p.empty', 'No data for this choice yet.');
     const max = nice(Math.max(...at.map((i) => rows[i].v))), Y = (v) => y0 - v / max * (y0 - T), chg = (r) => r.v != null && r.p > 0 ? pct(r.v, r.p) : null;
     const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart tap', role: 'img', 'aria-label': 'Line chart. The numbers are in the table below.' }), open = !!rows[at[at.length - 1]].open, pt = (i) => `${X(i).toFixed(1)} ${Y(rows[i].v).toFixed(1)}`, full = open ? at.slice(0, -1) : at, path = 'M' + full.map(pt).join('L');
-    gridY(svg, W, L, R, max, Y); if (full.length > 1) svg.append(s('path', { d: `${path}L${X(full[full.length - 1])} ${y0}L${X(full[0])} ${y0}Z`, class: 'area' }), s('path', { d: path, class: 'line' }));
+    gridY(svg, W, L, R, max, Y); if (full.length > 1) svg.append(s('path', { d: `${path}L${X(full[full.length - 1])} ${y0}L${X(full[0])} ${y0}Z`, class: 'area' }), s('path', { d: path, class: 'line', pathLength: 1 }));
     if (open && full.length) svg.append(s('path', { d: `M${pt(full[full.length - 1])}L${pt(at[at.length - 1])}`, class: 'line open' }));
     const ticks = rows.map((r, i) => s('text', { x: X(i), y: H - 7, class: 'tick', 'text-anchor': 'middle' }, r.l)), dots = at.map((i) => s('circle', { cx: X(i), cy: Y(rows[i].v), r: 4.5, class: 'cur' + (rows[i].open ? ' open' : '') })), lab = s('text', { class: 'pct', 'text-anchor': 'middle' }), read = h('div.readout.big'); svg.append(...ticks, ...dots, lab);
     const pick = (k) => {
@@ -100,7 +100,7 @@
     if (area && !dots) svg.append(s('path', { d: `${path}L${X(pts[pts.length - 1].d)} ${H - B}L${L} ${H - B}Z`, class: 'area' }));
     if (dots) dots.forEach((p) => svg.append(s('circle', { cx: X(p.d), cy: Y(p.v), r: 2.4, class: 'dot2' })));
     if (target != null) svg.append(s('line', { x1: L, x2: W - R, y1: Y(target), y2: Y(target), class: 'target' }), s('text', { x: W - R, y: Y(target) - 5, class: 'tick', 'text-anchor': 'end' }, `${targetName} ${fmt(target, d)}`));
-    svg.append(s('path', { d: path, class: 'line' }));
+    svg.append(s('path', { d: path, class: 'line', pathLength: 1 }));
     const cur = s('circle', { r: 4.5, class: 'cur' }), vl = s('line', { y1: T, y2: H - B, class: 'cross' }), read = h('div.readout'); svg.append(vl, cur);
     const pick = (i) => { const p = pts[i]; cur.setAttribute('cx', X(p.d)); cur.setAttribute('cy', Y(p.v)); vl.setAttribute('x1', X(p.d)); vl.setAttribute('x2', X(p.d)); GT.put(read, h('b', `${fmt(p.v, d)} ${unit}`), h('span', GT.D.show(p.d, { day: 'numeric', month: 'short', year: 'numeric' })), p.note ? h('span.sub', p.note) : null); };
     const f = (o) => ({ day: 'numeric', month: 'short', ...o });

@@ -61,6 +61,15 @@
     return out.sort((a, b) => b[0] - a[0]).slice(0, limit).map((x) => x[1]);
   };
   GT.foodUse = () => GT.memo('fuse', () => { const c = {}; Object.values(S.meals).forEach((l) => l.forEach((e) => { c[e.food.n] = (c[e.food.n] || 0) + 1; })); return c; });
+  /* Meals you keep eating, for one-tap logging: the same foods logged together at least twice for this meal in 45 days, then yesterday's, then saved ones */
+  GT.usualMeals = (meal, day = D.key()) => GT.memo(`usual${meal}${day}`, () => {
+    const m = new Map(), sig = (l) => l.map((e) => e.food.n).sort().join('|'), short = (e) => e.food.n.split(/[,(]/)[0].trim(), name = (l) => { const b = [...l].sort((a, c) => GT.entryNut(c).kcal - GT.entryNut(a).kcal).map(short); return b.slice(0, 2).join(', ') + (b.length > 2 ? ` +${b.length - 2}` : ''); };
+    for (let i = 1; i <= 45; i++) { const d = D.add(day, -i), es = (S.meals[d] || []).filter((e) => e.meal === meal); if (!es.length) continue; const k = sig(es), o = m.get(k); if (o) o.c++; else m.set(k, { items: es.map((e) => ({ food: e.food, g: e.g })), c: 1, i }); }
+    const l = [...m.entries()].filter(([, o]) => o.c > 1 || o.i === 1).sort((a, b) => (b[1].c > 1) - (a[1].c > 1) || b[1].c - a[1].c || a[1].i - b[1].i).slice(0, 4).map(([k, o]) => ({ k, n: name(o.items), items: o.items, note: o.c > 1 ? `${o.c} times` : 'Yesterday' }));
+    S.savedMeals.forEach((q) => { const k = sig(q.items), o = l.find((z) => z.k === k); if (o) { o.n = q.n; o.note = 'Saved'; } else l.push({ k, n: q.n, items: q.items, note: 'Saved' }); }); return l;
+  });
+  /* Single foods, the ones you have most at this meal first */
+  GT.quickFoods = (meal) => GT.memo('quick' + meal, () => { const c = {}; Object.keys(S.meals).sort().reverse().slice(0, 45).forEach((d) => S.meals[d].forEach((e) => { if (e.meal === meal) c[e.food.n] = (c[e.food.n] || 0) + 1; })); return GT.recentFoods().map((r, i) => ({ ...r, i, c: c[r.food.n] || 0 })).sort((a, b) => b.c - a.c || a.i - b.i); });
   GT.recentFoods = () => GT.memo('recent', () => { const seen = new Map(); Object.keys(S.meals).sort().reverse().slice(0, 21).forEach((d) => [...S.meals[d]].reverse().forEach((e) => { if (!seen.has(e.food.n)) seen.set(e.food.n, { food: e.food, g: e.g }); })); return [...seen.values()].slice(0, 25); });
   GT.strip = (f) => { const o = { n: f.n, por: f.por || [] }; if (f.brand) o.brand = f.brand; if (f.code) o.code = f.code; N.forEach((k) => { o[k] = f[k] || 0; }); return o; };
   GT.entryNut = (e) => { const o = {}; N.forEach((k) => { o[k] = (e.food[k] || 0) * e.g / 100; }); return o; };

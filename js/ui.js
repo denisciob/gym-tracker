@@ -3,6 +3,7 @@
   const GT = window.GT, { h, s } = GT;
 
   const IC = {
+    share: 'M12 15V4M8 7.5L12 3.500l4 4M6 11.500v7.500a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-7.500',
     today: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z', train: 'M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12', progress: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
     fuel: 'M7 3v7a3 3 0 0 0 3 3v8M4 3v6a3 3 0 0 0 3 3M10 3v7M17 21v-7h-2c0-6 1-9 4-11v18', me: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5c1-4 4-6 7.500-6s6.500 2 7.500 6',
     plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.500l4.500 4.500L19 7.500', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.500 4.500',
@@ -13,6 +14,13 @@
     target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', gear: 'M10.21 5.34L10.48 2.42A9.7 9.7 0 0 1 13.52 2.42L13.79 5.34A6.9 6.9 0 0 1 16.88 7.12L19.54 5.9A9.7 9.7 0 0 1 21.06 8.52L18.66 10.21A6.9 6.9 0 0 1 18.66 13.79L21.06 15.48A9.7 9.7 0 0 1 19.54 18.1L16.88 16.88A6.9 6.9 0 0 1 13.79 18.66L13.52 21.58A9.7 9.7 0 0 1 10.48 21.58L10.21 18.66A6.9 6.9 0 0 1 7.12 16.88L4.46 18.1A9.7 9.7 0 0 1 2.94 15.48L5.34 13.79A6.9 6.9 0 0 1 5.34 10.21L2.94 8.52A9.7 9.7 0 0 1 4.46 5.9L7.12 7.12A6.9 6.9 0 0 1 10.21 5.34ZM14.8 12A2.8 2.8 0 1 0 9.2 12A2.8 2.8 0 1 0 14.8 12Z', book: 'M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10', cup: 'M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 4 3 4M17 6h3c0 3-1 4-3 4M12 14v4M8 20h8', save: 'M12 4v11M7 11l5 5 5-5M4 20h16', moon: 'M19 14a8 8 0 1 1-9-10 6.500 6.500 0 0 0 9 10z', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', note: 'M5 4h14v12l-4 4H5zM15 20v-4h4M8 9h8M8 13h5', info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01'
   };
   GT.icon = (n, cls = '') => s('svg', { viewBox: '0 0 24 24', class: 'ic ' + cls, 'aria-hidden': 'true' }, s('path', { d: IC[n] || IC.info }));
+
+  /* Counts up to v, keeping the number's format */
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  GT.countUp = function (el, v, f = (n) => GT.fmt(n), ms = 750) {
+    el.textContent = f(v); if (still() || !(v > 1)) return el; const t0 = performance.now(); el.textContent = f(0);
+    const step = (t) => { const k = Math.min(1, Math.max(0, (t - t0) / ms)); el.textContent = f(k < 1 ? Math.round(v * (1 - Math.pow(1 - k, 3))) : v); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); setTimeout(() => { el.textContent = f(v); }, ms + 300); return el;
+  };
 
   /* ---------- Toast ---------- */
   let tEl;
@@ -89,13 +97,16 @@
   const routes = {}; GT.page = (name, opt, fn) => { routes[name] = { opt: fn ? opt : {}, fn: fn || opt }; };
   GT.go = (x) => { if (location.hash === x) GT.render(); else location.hash = x; };
   const TABS = [['today', 'Today'], ['train', 'Train'], ['progress', 'Progress'], ['fuel', 'Fuel'], ['me', 'Me']];
-  const scroll = {}; let cur = '';
+  const scroll = {}; let cur = '', trail = [];
+  /* How a page comes in: deeper pages from the right, back from the left, tabs with a short fade */
+  const motion = (to, name) => { if (trail[trail.length - 2] === to) { trail.pop(); return 'back'; } trail.push(to); if (trail.length > 40) trail.shift(); return TABS.some(([k]) => k === name) ? 'fade' : 'fwd'; };
   GT.render = function (keep) {
     const [, name = 'today', ...args] = location.hash.split('/').map(decodeURIComponent), r = routes[name] || routes.today, app = document.getElementById('app'), y = window.scrollY;
     if (!GT.S.profile && name !== 'welcome') { location.replace('#/welcome'); return; }
     if (cur && cur !== location.hash) scroll[cur] = y; const same = cur === location.hash; cur = location.hash;
     let node; try { node = r.fn(...args); } catch (e) { console.error(e); node = h('div.page', h('section.mat', h('h2', 'This page hit an error'), h('p', 'Your data is safe. Go back and try again.'), h('pre.err', String(e && e.message)), GT.btn('Go to Today', () => GT.go('#/today')))); }
-    GT.put(app, node); const tab = r.opt.tab || name;
+    if (!same && !keep) node.classList.add('anim', 'in-' + motion(cur, name)); GT.put(app, node); const tab = r.opt.tab || name;
+    if (!same && !keep) node.querySelectorAll('.gauge:not(.small) .gauge-val b').forEach((b) => { const m = /^([\d,]+)(\.\d+)?(k|M)?$/.exec(b.textContent), z = b.textContent; if (m) { const d = m[2] ? m[2].length - 1 : 0, q = 10 ** d; GT.countUp(b, Math.round(+(m[1].replace(/,/g, '') + (m[2] || '')) * q), (n) => n / q === +(m[1].replace(/,/g, '') + (m[2] || '')) ? z : GT.fmt(n / q, d) + (m[3] || '')); } });
     document.getElementById('nav').hidden = !!r.opt.bare; document.body.dataset.page = name;
     document.querySelectorAll('#nav a').forEach((a) => a.setAttribute('aria-current', a.dataset.t === tab ? 'page' : 'false'));
     window.scrollTo(0, same || keep ? y : r.opt.tab ? 0 : scroll[cur] || 0); GT.drawActive && GT.drawActive(name);
