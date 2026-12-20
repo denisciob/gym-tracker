@@ -106,7 +106,7 @@
     /* coach */
     const tips = GT.coach(); if (tips.length) out.push(mat(['Coach', tips.length > 2 ? GT.link(`All ${tips.length}`, () => GT.go('#/coach')) : null], h('div', tips.slice(0, 2).map((x) => GT.tipCard(x)))));
     const lw = D.add(D.week(t), -7), rp = GT.report(lw); if (dow < 3 && !rp.empty) out.push(mat(null, row('Last week\u2019s report is ready', `${GT.pl(rp.n, 'workout')}, ${GT.pl(rp.prs.length, 'record')}`, null, () => GT.go('#/report/' + lw), icon('list'))));
-    if (S.goals.length) out.push(mat(['Goals', GT.link('All goals', () => GT.go('#/goals'))], h('div', S.goals.slice(0, 3).map(GT.goalRow))));
+    if (S.goals.length) out.push(mat(['Goals', GT.link('All goals', () => GT.go('#/goals'))], h('div.rows', S.goals.slice(0, 3).map(GT.goalRow))));
     return h('div.page', out);
   });
   GT.page('coach', { tab: 'progress' }, () => { const tips = GT.coach(); return h('div.page', GT.head('Coach', { back: '#/today', sub: 'Built from your last 4 weeks' }), mat(null, tips.length ? h('div', tips.map((x) => GT.tipCard(x))) : h('p.empty', S.workouts.length ? 'Nothing to fix right now. Keep going.' : 'Finish a few workouts and advice shows up here.')), mat(null, row('How the advice works', 'Studies, formulas and our own conventions', null, () => GT.go('#/science'), icon('book')))); });

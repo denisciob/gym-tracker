@@ -22,16 +22,14 @@
     const draw = () => GT.put(box, GT.select(ids, st.wr, (v) => { st.wr = v; draw(); }), GT.repTime(st.wr)); draw(); return box;
   }
 
-  /* Calendar, coloured by workout. "Upper 1" and "Upper 2" share a colour; colours go by the order the workouts first appeared, so they never change. */
-  const kind = (n) => /^(Morning|Afternoon|Evening) workout$/.test(n) ? 'Other' : n.replace(/ copy$/i, '').replace(/[\s-]+(\d+|[A-D]|I{1,3}|IV)$/, '').trim() || n;
+  /* Calendar, coloured by kind of workout */
   function calendar() {
-    const box = h('div', { class: 'stack', style: { gap: '10px' } }), t = D.key(), run = new Set(S.cardio.map((c) => c.d)), byD = {}, order = []; st.cal = st.cal || D.month(t);
-    [...S.workouts].sort((a, b) => a.start - b.start).forEach((w) => { const k = kind(w.n); if (k !== 'Other' && !order.includes(k)) order.push(k); const l = byD[w.d] = byD[w.d] || []; if (!l.includes(k)) l.push(k); });
-    const no = (k) => { const i = order.indexOf(k); return i < 0 || i > 4 ? 0 : i + 1; };
+    const box = h('div', { class: 'stack', style: { gap: '10px' } }), t = D.key(), run = new Set(S.cardio.map((c) => c.d)), byD = {}; st.cal = st.cal || D.month(t);
+    S.workouts.forEach((w) => { const k = GT.kindOf(w.n), l = byD[w.d] = byD[w.d] || []; if (!l.includes(k)) l.push(k); }); const no = GT.kindNo;
     const draw = () => {
       const first = st.cal + '-01', n = new Date(+st.cal.slice(0, 4), +st.cal.slice(5), 0).getDate(), mv = (k) => { const d = D.parse(first); d.setMonth(d.getMonth() + k); st.cal = D.month(D.key(d)); draw(); }, cells = [...Array(D.dow(first))].map(() => h('span')), seen = new Set(); let ran = false;
       for (let i = 0; i < n; i++) { const d = D.add(first, i), ks = byD[d] || []; ks.forEach((k) => seen.add(k)); ran = ran || run.has(d); cells.push(h('button' + (ks.length ? '.w' + no(ks[0]) : '') + (run.has(d) ? '.run' : '') + (d === t ? '.now' : ''), { disabled: d > t, style: ks.length > 1 ? { background: `linear-gradient(135deg, var(--w${no(ks[0])}) 50%, var(--w${no(ks[1])}) 50%)` } : null, 'aria-label': [D.show(d), ...ks, run.has(d) ? 'cardio' : ''].filter(Boolean).join(', '), onclick: () => dayInfo(d) }, i + 1)); }
-      const named = order.filter((k) => seen.has(k) && no(k)), rest = [...seen].some((k) => !no(k)), key = (bg, l, r) => h('span', h('i', { style: { background: bg, 'border-radius': r || null } }), l);
+      const named = GT.kinds().filter((k) => seen.has(k) && no(k)), rest = [...seen].some((k) => !no(k)), key = (bg, l, r) => h('span', h('i', { style: { background: bg, 'border-radius': r || null } }), l);
       GT.put(box, h('div', { style: { display: 'flex', 'align-items': 'center' } }, h('button.iconbtn', { onclick: () => mv(-1), 'aria-label': 'Previous month' }, icon('back')), h('b.grow', { style: { 'text-align': 'center' } }, D.show(first, { month: 'long', year: 'numeric' })), h('button.iconbtn', { onclick: () => mv(1), 'aria-label': 'Next month', disabled: st.cal >= D.month(t) }, icon('next'))), h('div.cal', D.DAYS.map((x) => h('span', x[0])), cells),
         named.length || rest || ran ? h('div.legend', named.map((k) => key(`var(--w${no(k)})`, k)), rest ? key('var(--w0)', 'Other') : null, ran ? key('var(--c2)', 'Cardio', '6px') : null) : null);
     }; draw();

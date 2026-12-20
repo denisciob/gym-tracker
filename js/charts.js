@@ -148,6 +148,12 @@
     };
     return h('div.bodymap', sides.map((x) => h('figure', draw(x), h('figcaption', x === 'front' ? 'Front' : 'Back'))));
   };
+  /* Small picture for exercises without a photo: the trained muscle, lit, on the side of the body where it is. [x, y, width] of the part shown */
+  const WIN = { neck: [52, 14, 96], traps: [44, 44, 112], chest: [42, 48, 116], frontdelt: [42, 44, 116], sidedelt: [42, 44, 116], biceps: [36, 72, 128], forearms: [26, 98, 148], abs: [42, 92, 116], abductors: [40, 150, 120], adductors: [44, 166, 112], quads: [44, 176, 112], calves: [44, 284, 112], reardelt: [42, 46, 116], upperback: [42, 54, 116], lats: [42, 82, 116], triceps: [36, 72, 128], lowback: [44, 112, 112], glutes: [44, 148, 112], hams: [44, 198, 112] };
+  GT.exThumb = (ex, cls = 'pic') => {
+    const p = WIN[ex.p[0]] ? ex.p[0] : 'abs', side = ['reardelt', 'upperback', 'lats', 'lowback', 'triceps', 'glutes', 'hams', 'traps', 'calves'].includes(p) ? 'back' : 'front', svg = GT.bodyMap((m) => ex.p.includes(m) ? 'var(--accent)' : ex.s.includes(m) ? 'var(--accent-soft)' : null, null, [side]).querySelector('svg'), [x, y, w] = WIN[p];
+    svg.setAttribute('viewBox', `${x} ${y} ${w} ${Math.round(w * 46 / 60)}`); svg.setAttribute('aria-hidden', 'true'); svg.querySelectorAll('title').forEach((t) => t.remove()); return h('span.' + cls + '.mzoom', svg);
+  };
   GT.exMap = (ex) => { const onlyBack = ['reardelt', 'upperback', 'lats', 'lowback', 'triceps', 'glutes', 'hams']; return GT.bodyMap((m) => ex.p.includes(m) ? 'var(--accent)' : ex.s.includes(m) ? 'var(--accent-soft)' : null, null, ex.p.some((m) => onlyBack.includes(m)) && !ex.p.some((m) => F[m] && !K[m]) ? ['back', 'front'] : ['front', 'back']); };
 
   /* ---------- Plates (IWF colours) ---------- */

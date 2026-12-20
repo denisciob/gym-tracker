@@ -21,7 +21,7 @@ python -m http.server 8000
 
 | Part | What it does |
 | --- | --- |
-| Train | Week plan, templates, 989 exercises with muscles and instructions (873 with photos), live workout with one exercise per screen, rest timer, warm-ups, plates, supersets, RIR, next targets, swaps, and a picture of the finished workout to share |
+| Train | Week plan, templates, 989 exercises with muscles and instructions (944 with pictures, the trained muscle for the rest), live workout with one exercise per screen, rest timer, warm-ups, plates, supersets, RIR, next targets, swaps, and a picture of the finished workout to share |
 | Progress | Volume and cardio by day, week, month and year; weight and reps over time for each exercise; calendar; muscle map; strength levels; weekly reports |
 | Fuel | Food diary with about 4,800 foods, Romanian dishes, shop product search, barcode scan, your usual meals in one tap, recipes, water, supplement guide |
 | Me | Level from strength and endurance records, body weight, tape, photos, goals, achievements, backup |
@@ -55,3 +55,5 @@ Good places to start editing: the volume zones are `WEEK_ZONES` and `SESSION_ZON
 The app has a page called **The science** with the formulas, the studies and links, and it says which rules are its own conventions. It gives training and nutrition information, not medical advice.
 
 Sources and licences are in [LICENSES.md](LICENSES.md).
+
+Exercise data by RepDB ([repdb.co](https://repdb.co)) for part of the exercise drawings. All sources and licences are in `LICENSES.md`.

@@ -455,6 +455,10 @@
     for (const r of out) { if (r.v) break; r.v = null; }
     return out;
   };
+  /* "Upper 1" and "Upper 2" are the same kind of workout and share a colour. Colours go by the order the kinds first appeared, so they never change; 0 is "Other". */
+  GT.kindOf = (n) => /^(Morning|Afternoon|Evening) workout$/.test(n) ? 'Other' : n.replace(/ copy$/i, '').replace(/[\s-]+(\d+|[A-D]|I{1,3}|IV)$/, '').trim() || n;
+  GT.kinds = () => GT.memo('kinds', () => { const o = []; [...S.workouts].sort((a, b) => a.start - b.start).forEach((w) => { const k = GT.kindOf(w.n); if (k !== 'Other' && !o.includes(k)) o.push(k); }); return o; });
+  GT.kindNo = (k) => { const i = GT.kinds().indexOf(k); return i < 0 || i > 4 ? 0 : i + 1; };
   /* One entry per session: the heaviest weight used (for assisted exercises the least help) and the most reps done with it */
   GT.topSets = (id) => { const as = GT.ex(id).as; return GT.hist(id).map((x) => { const w = x.sets.map((q) => q.kg || 0), kg = as ? Math.min(...w) : Math.max(...w); return { d: x.d, kg, reps: Math.max(...x.sets.filter((q) => (q.kg || 0) === kg).map((q) => q.reps)) }; }); };
 
