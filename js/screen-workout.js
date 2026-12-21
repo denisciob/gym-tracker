@@ -162,11 +162,11 @@
     const cells = [[st.sets, 'sets'], [st.min ? st.min + ' min' : fmt(st.reps), st.min ? 'duration' : 'reps'], [prs.length, prs.length === 1 ? 'record' : 'records']], cw = (W - 2 * P - 48) / 3; cells.forEach(([v, l], i) => { const X = P + i * (cw + 24); box(X, 838, cw, 128, 26, '#182632'); tx(v, X + cw / 2, 900, 50, { w: 780, a: 'center' }); tx(l, X + cw / 2, 942, 30, { c: mut, a: 'center' }); });
     const PR = { weight: 'Weight PR', '1RM': '1RM PR', reps: 'Rep PR', longest: 'Longest yet' }, best = GT.bestLifts(w);
     if (best.length) tx('Best lifts', P, 1024, 30, { w: 700, c: mut });
-    best.forEach((q, i) => {
-      const Y = 1074 + i * 92, s = q.s, e = q.e, u = e.t === 'time' ? ' s' : e.t === 'dist' ? ' m' : '', t = `${s.kg ? (e.as ? '\u2212' : e.bw ? '+' : '') + GT.kg(s.kg) + ' kg × ' : ''}${s.reps}${u}`;
+    let Y = 1074; best.forEach((q) => { // one line per lift, a second one for a record
+      const s = q.s, e = q.e, u = e.t === 'time' ? ' s' : e.t === 'dist' ? ' m' : '', t = `${s.kg ? (e.as ? '\u2212' : e.bw ? '+' : '') + GT.kg(s.kg) + ' kg × ' : ''}${s.reps}${u}`;
       x.font = '700 36px Archivo, system-ui, sans-serif'; const tw = x.measureText(t).width; tx(t, W - P, Y, 36, { w: 700, a: 'right' }); tx(e.n, P, Y, 36, { w: 600, max: W - 2 * P - tw - 40 });
-      const pct = q.ratio == null ? null : Math.round((q.ratio - 1) * 100); tx(pct == null ? 'First time' : pct ? `${pct > 0 ? '+' : '\u2212'}${Math.abs(pct)}% vs your average` : 'Same as your average', P, Y + 40, 28, { c: pct > 0 ? '#46c585' : mut, w: pct > 0 ? 600 : 500 });
-      if (q.pr) { x.font = '760 24px Archivo, system-ui, sans-serif'; const pw = x.measureText(PR[q.pr]).width + 28; box(W - P - pw, Y + 13, pw, 38, 19, '#ffc933'); tx(PR[q.pr], W - P - pw / 2, Y + 40, 24, { w: 760, a: 'center', c: '#2b2000' }); }
+      if (q.pr) { if (q.gain) tx(`+${q.gain}%`, P, Y + 40, 28, { c: '#46c585', w: 700 }); x.font = '760 24px Archivo, system-ui, sans-serif'; const pw = x.measureText(PR[q.pr]).width + 28; box(W - P - pw, Y + 13, pw, 38, 19, '#ffc933'); tx(PR[q.pr], W - P - pw / 2, Y + 40, 24, { w: 760, a: 'center', c: '#2b2000' }); }
+      Y += q.pr ? 92 : 60;
     });
     return new Promise((ok) => c.toBlob(ok, 'image/png'));
   };
