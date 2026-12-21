@@ -89,6 +89,9 @@
         h('p.pgc-sub', `Estimated 1RM, last 12 weeks.${big && pg.prs ? ` ${GT.pl(pg.prs, 'PR')} this month.` : ''}`), chips.length ? h('div.pgc-chips', chips) : null, info));
     }
 
+    /* year in review: from 20 December to 10 January */
+    const yr = t.slice(5) >= '12-20' ? t.slice(0, 4) : t.slice(5) <= '01-10' ? String(+t.slice(0, 4) - 1) : null; if (yr && GT.year(yr).n >= 3) out.push(mat(null, row(`Your ${yr} in the gym`, 'A picture you can save or share', null, () => GT.shareYear(yr), icon('cup'))));
+
     /* suggested changes to weight, reps and sets */
     const recs = GT.recs(); if (recs.length) out.push(mat(null, GT.recsRow(recs)));
 

@@ -554,6 +554,20 @@
   GT.trainGoal = () => S.schedule ? Math.max(1, Object.values(S.schedule).filter((x) => x && x.length).length) : 3;
   GT.weekStreak = () => GT.memo('wstreak', () => { const c = {}; S.workouts.forEach((w) => { (c[D.week(w.d)] = c[D.week(w.d)] || new Set()).add(w.d); }); S.cardio.forEach((x) => { (c[D.week(x.d)] = c[D.week(x.d)] || new Set()).add(x.d); }); const g = Math.min(3, GT.trainGoal()); let w = D.week(D.key()), n = 0; if ((c[w] ? c[w].size : 0) < g) w = D.add(w, -7); while (c[w] && c[w].size >= g) { n++; w = D.add(w, -7); } return n; });
 
+  /* ---------- Year in review ---------- */
+  GT.year = (y) => GT.memo('year' + y, () => {
+    const ws = S.workouts.filter((w) => w.d.startsWith(y)), months = Array(12).fill(0); ws.forEach((w) => { months[+w.d.slice(5, 7) - 1] += GT.stats(w).vol; });
+    /* bars: months for a longer stretch, weeks for the first months, single workouts for the first weeks */
+    const last = ws.length ? ws[ws.length - 1].d : null, span = ws.length ? D.diff(last, ws[0].d) : 0, sh = (d) => D.show(d, { day: 'numeric', month: 'short' }); let bars, kind;
+    if (span > 125) { kind = 'month'; bars = months.map((v, i) => ({ v, l: 'JFMAMJJASOND'[i], n: D.show(`${y}-${String(i + 1).padStart(2, '0')}-01`, { month: 'long' }) })); }
+    else if (span > 41) { kind = 'week'; bars = []; for (let k = D.week(ws[0].d); k <= last; k = D.add(k, 7)) bars.push({ v: sum(ws.filter((w) => D.week(w.d) === k), (w) => GT.stats(w).vol), l: String(+k.slice(8)), n: sh(k) }); }
+    else { kind = 'workout'; bars = ws.slice(-18).map((w) => ({ v: GT.stats(w).vol, l: String(+w.d.slice(8)), n: `${w.n}, ${sh(w.d)}` })); }
+    const best = {}; ws.forEach((w) => GT.bestLifts(w, 9).forEach((q) => { if (q.score != null && (!best[q.ex] || q.score > best[q.ex].score)) best[q.ex] = { id: q.ex, score: q.score, s: q.s }; }));
+    /* gain of a lift: best estimated 1RM of the year against the best of its first two sessions that year; needs 8 sessions over 6 weeks */
+    const gains = Object.keys(GT.useCount()).map((id) => { const h = GT.hist(id).filter((x) => x.best > 0 && x.d.startsWith(y)); if (h.length < 8 || D.diff(h[h.length - 1].d, h[0].d) < 42) return null; const a = Math.max(h[0].best, h[1].best), b = Math.max(...h.map((x) => x.best)); return { id, from: a, to: b, p: (b / a - 1) * 100 }; }).filter((x) => x && x.p >= 1).sort((a, b) => b.p - a.p).slice(0, 3);
+    return { y, n: ws.length, first: ws.length ? ws[0].d : null, vol: sum(months), bars, kind, best: Object.values(best).sort((a, b) => b.score - a.score).slice(0, 3), min: sum(ws, (w) => GT.stats(w).min || 0), prs: sum(ws, (w) => new Set(GT.workoutPRs(w).map((p) => p.ex)).size), gains };
+  });
+
   /* ---------- Weekly report ---------- */
   GT.report = (wk) => GT.memo('rep' + wk, () => {
     const end = D.add(wk, 6), pw = D.add(wk, -7), pe = D.add(wk, -1), ws = S.workouts.filter((w) => w.d >= wk && w.d <= end), pws = S.workouts.filter((w) => w.d >= pw && w.d <= pe);

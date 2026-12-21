@@ -171,6 +171,33 @@
     });
     return new Promise((ok) => c.toBlob(ok, 'image/png'));
   };
+  /* Picture of a year, in the same look */
+  GT.yearPicture = async function (y) {
+    const W = 1080, H = 1350, P = 84, c = document.createElement('canvas'), x = c.getContext('2d'), d = GT.year(y), ink = '#eaf1f6', mut = '#9db0be'; c.width = W; c.height = H;
+    const logo = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = 'icons/icon-512.png'; }); await Promise.all([document.fonts.load('800 80px Archivo'), document.fonts.load('500 40px Archivo')]);
+    const tx = (s, X, Y, size, o = {}) => { x.font = `${o.w || 500} ${size}px Archivo, system-ui, sans-serif`; x.fillStyle = o.c || ink; x.textAlign = o.a || 'left'; let t = String(s), n = t.length; if (o.max) while (n > 2 && x.measureText(t).width > o.max) t = String(s).slice(0, --n).trimEnd() + '\u2026'; x.fillText(t, X, Y); return x.measureText(t).width; };
+    const box = (X, Y, w2, h2, q, f) => { x.beginPath(); x.roundRect ? x.roundRect(X, Y, w2, h2, q) : x.rect(X, Y, w2, h2); x.fillStyle = f; x.fill(); };
+    x.fillStyle = '#0e1922'; x.fillRect(0, 0, W, H);
+    if (logo) { x.save(); x.beginPath(); x.roundRect ? x.roundRect(P, 72, 76, 76, 17) : x.rect(P, 72, 76, 76); x.clip(); x.drawImage(logo, P, 72, 76, 76); x.restore(); } tx('Gym Tracker', P + 96, 123, 40, { w: 760 });
+    if (d.first && +d.first.slice(5, 7) > 1) tx(`Since ${D.show(d.first, { day: 'numeric', month: 'long' })}`, W - P, 122, 34, { c: mut, a: 'right' });
+    tx(`Your ${y}`, P, 268, 92, { w: 820 });
+    const B = d.bars, mx = Math.max(...B.map((b) => b.v), 1), top = B.findIndex((b) => b.v === mx), cw = Math.min((W - 2 * P) / B.length, 130), x0 = W / 2 - cw * B.length / 2, bw = Math.min(64, cw * 0.64), y0 = 640, hh = 290;
+    B.forEach((b, i) => { const X = x0 + i * cw + (cw - bw) / 2, h2 = b.v ? Math.max(18, b.v / mx * hh) : 8; box(X, y0 - h2, bw, h2, b.v ? Math.min(12, bw / 4) : 4, !b.v ? '#21313f' : i === top ? '#6e9fff' : '#33528c'); tx(b.l, X + bw / 2, y0 + 42, B.length > 14 ? 24 : 28, { c: i === top ? ink : mut, w: i === top ? 760 : 500, a: 'center' }); });
+    x.font = '820 104px Archivo, system-ui, sans-serif'; const t = fmt(d.vol), vw = x.measureText(t).width, sx = W / 2 - (vw + 74) / 2; tx(t, sx, 798, 104, { w: 820 }); tx('kg', sx + vw + 18, 798, 46, { w: 600, c: mut });
+    tx(d.kind === 'week' ? `Best week: from ${B[top].n}` : `Best ${d.kind}: ${B[top].n}`, W / 2, 850, 36, { w: 700, a: 'center', c: '#6e9fff' });
+    const cells = [[d.n, d.n === 1 ? 'workout' : 'workouts'], [fmt(d.min / 60) + ' h', 'in the gym'], [d.prs, d.prs === 1 ? 'PR' : 'PRs']], w3 = (W - 2 * P - 48) / 3; cells.forEach(([v, l], i) => { const X = P + i * (w3 + 24); box(X, 894, w3, 128, 26, '#182632'); tx(v, X + w3 / 2, 956, 50, { w: 780, a: 'center' }); tx(l, X + w3 / 2, 998, 30, { c: mut, a: 'center' }); });
+    /* gains need about six weeks of one lift; until then, the best lifts */
+    const G = d.gains.length === 3 ? d.gains.map((g) => [GT.ex(g.id).n, `+${Math.round(g.p)}%`, '#46c585']) : d.best.map((q) => { const e = GT.ex(q.id); return [e.n, `${q.s.kg ? (e.as ? '\u2212' : e.bw ? '+' : '') + GT.kg(q.s.kg) + ' kg × ' : ''}${q.s.reps}`, ink]; });
+    if (G.length) tx(d.gains.length === 3 ? 'Biggest strength gains' : 'Best lifts', P, 1088, 30, { w: 700, c: mut });
+    G.forEach(([n, p, col], i) => { const Y = 1144 + i * 62; x.font = '760 38px Archivo, system-ui, sans-serif'; const pw = x.measureText(p).width; tx(p, W - P, Y, 38, { w: 760, a: 'right', c: col }); tx(n, P, Y, 36, { w: 600, max: W - 2 * P - pw - 40 }); });
+    return new Promise((ok) => c.toBlob(ok, 'image/png'));
+  };
+  const picSheet = async function (title, alt, make, name) {
+    const im = h('img.sharepic', { alt }), sh = GT.sheet(title, [im], { onclose: () => URL.revokeObjectURL(im.src) }), blob = await make(), file = new File([blob], name, { type: 'image/png' }); im.src = URL.createObjectURL(blob);
+    const can = navigator.canShare && navigator.canShare({ files: [file] }), save = () => h('a', { href: im.src, download: name }).click();
+    sh.foot([btn('Save', save, can ? 'ghost' : ''), can ? btn('Share', () => navigator.share({ files: [file] }).catch(() => {}), '', 'share') : null]);
+  };
+  GT.shareYear = (y) => picSheet(`Your ${y}`, `Picture of ${y}`, () => GT.yearPicture(y), `gym-tracker-${y}.png`);
   GT.shareWorkout = async function (w) {
     const im = h('img.sharepic', { alt: 'Picture of this workout' }), sh = GT.sheet('Share workout', [im], { onclose: () => URL.revokeObjectURL(im.src) }), blob = await GT.workoutPicture(w), name = `${w.n.replace(/[^\p{L}\d]+/gu, '-')}-${w.d}.png`, file = new File([blob], name, { type: 'image/png' }); im.src = URL.createObjectURL(blob);
     const can = navigator.canShare && navigator.canShare({ files: [file] }), save = () => h('a', { href: im.src, download: name }).click();
