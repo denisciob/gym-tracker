@@ -180,6 +180,20 @@
     }
     return out;
   };
+  /* The lifts of a workout that went best against your own average: estimated 1RM of the best set
+     (or reps and seconds when there is no load) against the average of your last 10 sessions of that exercise. Records come first. */
+  GT.bestLifts = function (w, n = 3) {
+    const bw = w.bw || GT.bwAt(w.d), prs = GT.workoutPRs(w), by = {};
+    for (const it of w.items) {
+      const e = GT.ex(it.ex), sets = GT.done(it).filter((s) => s.t !== 'W' && s.t !== 'D'); if (!sets.length) continue;
+      const sc = (s) => GT.orm(e, s, bw) || s.reps, top = sets.reduce((a, s) => sc(s) > sc(a) ? s : a), before = GT.hist(it.ex).filter((h) => h.w !== w.id && h.s < w.start).slice(-10);
+      const hv = (h) => h.best || Math.max(...h.sets.map((s) => s.reps || 0)), avg = before.length ? GT.sum(before, hv) / before.length : 0;
+      const mine = prs.filter((p) => p.ex === it.ex), kind = ['weight', '1RM', 'reps', 'longest'].find((k) => mine.some((p) => p.k === k)), pick = kind ? mine.filter((p) => p.k === kind).sort((a, b) => b.e - a.e)[0].s : top;
+      const q = { ex: it.ex, e, s: pick, ratio: avg ? sc(top) / avg : null, pr: kind || null }; if (!by[it.ex] || (q.ratio || 0) > (by[it.ex].ratio || 0)) by[it.ex] = q;
+    }
+    return Object.values(by).sort((a, b) => !!b.pr - !!a.pr || (b.ratio != null) - (a.ratio != null) || (b.ratio || 0) - (a.ratio || 0)).slice(0, n); // a record always makes the list
+  };
+
 
   /* ---------- Next target (double progression) ---------- */
   const BIG = ['squat', 'hinge'];

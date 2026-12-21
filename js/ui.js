@@ -77,31 +77,30 @@
   };
   GT.chips = (opts, val, f) => { const el = GT.seg(opts, val, f, 'chips'); return el; };
   GT.field = (label, input, hint) => h('label.field', h('span', label), input, hint ? h('small', hint) : null);
-  GT.numIn = (value, { unit, ph = '', on, w, int, label, step, max } = {}) => { const i = h('input', { type: 'text', readonly: true, inputmode: 'none', 'data-pad': int ? 'int' : 'dec', 'data-step': step || 1, 'data-max': max || 6, autocomplete: 'off', placeholder: ph, 'aria-label': label, value: value == null ? '' : String(value), oninput: on ? (e) => on(GT.num(e.target.value), e.target.value) : null }); return unit ? h('span.unit', { style: w ? { width: w } : null }, i, h('em', unit)) : i; };
+  GT.numIn = (value, { unit, ph = '', on, w, int, label, max } = {}) => { const i = h('input', { type: 'text', readonly: true, inputmode: 'none', 'data-pad': int ? 'int' : 'dec', 'data-max': max || 6, autocomplete: 'off', placeholder: ph, 'aria-label': label, value: value == null ? '' : String(value), oninput: on ? (e) => on(GT.num(e.target.value), e.target.value) : null }); return unit ? h('span.unit', { style: w ? { width: w } : null }, i, h('em', unit)) : i; };
 
   /* ---------- Number pad. The app has its own, so decimals always use a point: the iPhone keypad follows the phone's region and shows a comma in Romania. ---------- */
   (function () {
-    let pad = null, cur = null, fresh = false, dot, mn, pl, nx;
+    let pad = null, cur = null, fresh = false, dot, nx;
     const isPad = (el) => !!(el && el.matches && el.matches('input[data-pad]'));
     const alive = () => { if (cur && !cur.isConnected) close(); return !!cur; };
     const set = (v) => { cur.value = v; cur.dispatchEvent(new Event('input', { bubbles: true })); };
     const unfresh = () => { fresh = false; cur.classList.remove('pfresh'); };
     const type = (ch) => { if (!alive()) return; const dec = cur.dataset.pad === 'dec', max = +cur.dataset.max || 6; let v = fresh ? '' : cur.value; if (ch === '.') { if (!dec || v.includes('.')) return; v = (v || '0') + '.'; } else { if (v === '0') v = ''; const d = v.split('.')[1]; if ((d != null && d.length >= 2) || v.replace('.', '').length >= max) return; v += ch; } unfresh(); set(v); };
     const back = () => { if (!alive()) return; const v = fresh ? '' : cur.value.slice(0, -1); unfresh(); set(v); };
-    const step = (d) => { if (!alive()) return; const s = +cur.dataset.step || 1, a = GT.num(cur.value), b = a != null ? a : GT.num(cur.placeholder) || 0; unfresh(); set(String(Math.max(0, Math.round((b + d * s) * 100) / 100))); };
     const list = () => [...(cur.closest('.sheet') || document.getElementById('app')).querySelectorAll('input[data-pad]')].filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.left >= -2 && r.right <= innerWidth + 2; });
     const next = () => { if (!alive()) return; const l = list(), n = l[l.indexOf(cur) + 1]; if (n) open(n); else close(); };
     const k = (lab, f, cls, aria) => h('button.pk' + (cls || ''), { type: 'button', 'aria-label': aria || null, onmousedown: (e) => e.preventDefault(), onclick: f }, lab);
     const build = () => {
       const d = (n) => k(String(n), () => type(String(n)));
-      mn = k('', () => step(-1), '.fn'); pl = k('', () => step(1), '.fn'); dot = k('.', () => type('.'), '', 'Decimal point'); nx = k('Next', next, '.go');
-      pad = h('div.numpad', { role: 'group', 'aria-label': 'Number pad', hidden: true }, d(1), d(2), d(3), mn, d(4), d(5), d(6), pl, d(7), d(8), d(9), k(GT.icon('down'), () => close(), '.fn', 'Hide number pad'), dot, d(0), k(GT.icon('del'), back, '', 'Delete'), nx);
+      dot = k('.', () => type('.'), '', 'Decimal point'); nx = k('Next', next, '.go');
+      pad = h('div.numpad', { role: 'group', 'aria-label': 'Number pad', hidden: true }, d(1), d(2), d(3), k(GT.icon('del'), back, '.fn', 'Delete'), d(4), d(5), d(6), k(GT.icon('down'), () => close(), '.fn', 'Hide number pad'), d(7), d(8), d(9), nx, dot, k('0', () => type('0'), '.zero'));
       document.body.append(pad);
     };
     function open(inp) {
       if (cur === inp) return; if (cur) close(true); if (!pad) build();
       cur = inp; fresh = cur.value !== ''; cur.classList.add('pon'); cur.classList.toggle('pfresh', fresh);
-      const s = +cur.dataset.step || 1, l = list(); dot.disabled = cur.dataset.pad === 'int'; mn.textContent = '\u2212' + GT.fmt(s, 2); pl.textContent = '+' + GT.fmt(s, 2); nx.textContent = l[l.indexOf(cur) + 1] ? 'Next' : 'Done';
+      const l = list(); dot.disabled = cur.dataset.pad === 'int'; nx.textContent = l[l.indexOf(cur) + 1] ? 'Next' : 'Done';
       pad.hidden = false; document.body.classList.add('padopen'); document.documentElement.style.setProperty('--padh', pad.offsetHeight + 'px');
       if (document.activeElement !== cur) cur.focus({ preventScroll: true });
       requestAnimationFrame(() => { if (!cur) return; if (cur.closest('.sheet-body')) return cur.scrollIntoView({ block: 'nearest' }); const r = cur.getBoundingClientRect(), rest = document.querySelector('.rest'), lim = innerHeight - pad.offsetHeight - (rest ? rest.offsetHeight : 0) - 14; if (r.bottom > lim) scrollBy({ top: r.bottom - lim, behavior: 'smooth' }); else if (r.top < 84) scrollBy({ top: r.top - 96, behavior: 'smooth' }); });
@@ -115,7 +114,7 @@
     let down = null; document.addEventListener('pointerdown', (e) => { down = e.target; }, true); // the form can move up as the pad opens, so the click may land beside the field
     document.addEventListener('click', (e) => { const d = down; down = null; if (isPad(d) && e.target !== d) { e.stopPropagation(); e.preventDefault(); return open(d); } if (pad && pad.contains(e.target)) return; if (isPad(e.target)) return open(e.target); if (cur) close(); }, true);
     document.addEventListener('focusin', (e) => { if (isPad(e.target) && e.target !== cur) open(e.target); });
-    addEventListener('keydown', (e) => { if (!cur) return; let f = { Escape: () => close(), Enter: next, Tab: next, Backspace: back, ArrowUp: () => step(1), ArrowDown: () => step(-1) }[e.key]; if (!f && /^[0-9]$/.test(e.key)) f = () => type(e.key); if (!f && (e.key === '.' || e.key === ',')) f = () => type('.'); if (!f) return; e.preventDefault(); e.stopImmediatePropagation(); f(); }, true);
+    addEventListener('keydown', (e) => { if (!cur) return; let f = { Escape: () => close(), Enter: next, Tab: next, Backspace: back }[e.key]; if (!f && /^[0-9]$/.test(e.key)) f = () => type(e.key); if (!f && (e.key === '.' || e.key === ',')) f = () => type('.'); if (!f) return; e.preventDefault(); e.stopImmediatePropagation(); f(); }, true);
     addEventListener('hashchange', () => close());
     new MutationObserver(() => { if (cur && !cur.isConnected) close(); }).observe(document.body, { childList: true, subtree: true }); // the field was redrawn or its sheet closed
     GT.padClose = () => close();
