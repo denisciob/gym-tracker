@@ -107,7 +107,7 @@
 
   const DEFAULTS = {
     profile: null,
-    settings: { theme: 'auto', rest: true, restCompound: 150, restIso: 90, sound: true, vibrate: true, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], cycleKcal: true, rir: true, backupAt: null, deload: null },
+    settings: { theme: 'auto', rest: true, restCompound: 150, restIso: 90, sound: true, voice: true, vibrate: true, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], cycleKcal: true, rir: true, backupAt: null, deload: null },
     workouts: [], cardio: [], records: [], templates: null, schedule: null, customEx: [],
     meals: {}, customFoods: [], recipes: [], savedMeals: [], water: {}, weights: [], measures: [], checkins: {},
     supps: [], suppLog: {}, goals: [], ach: {}, active: null, dismissed: {}

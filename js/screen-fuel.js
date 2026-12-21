@@ -11,7 +11,7 @@
 
   /* ---------- One food: amount, portion, nutrients ---------- */
   GT.foodSheet = function (food, { day, meal, entry, onadd, label } = {}) {
-    let g = entry ? entry.g : (GT.recentFoods().find((r) => r.food.n === food.n) || {}).g || (food.por && food.por[0] ? food.por[0][1] : 100), ml = entry ? entry.meal : meal; const out = h('div', { class: 'stack', style: { gap: '12px' } }), inp = GT.numIn(g, { unit: 'g', on: (v) => { g = v || 0; draw(); } });
+    let g = entry ? entry.g : (GT.recentFoods().find((r) => r.food.n === food.n) || {}).g || (food.por && food.por[0] ? food.por[0][1] : 100), ml = entry ? entry.meal : meal; const out = h('div', { class: 'stack', style: { gap: '12px' } }), inp = GT.numIn(g, { unit: 'g', step: 10, on: (v) => { g = v || 0; draw(); } });
     const draw = () => { const n = GT.entryNut({ food, g }); GT.put(out, h('div.stats', h('div', h('b', fmt(n.kcal)), h('span', 'kcal')), h('div', h('b', fmt(n.p, 1) + ' g'), h('span', 'Protein')), h('div', h('b', fmt(n.c, 1) + ' g'), h('span', 'Carbs')), h('div', h('b', fmt(n.f, 1) + ' g'), h('span', 'Fat')), h('div', h('b', fmt(n.fib, 1) + ' g'), h('span', 'Fibre')), h('div', h('b', fmt(n.sug, 1) + ' g'), h('span', 'Sugar')))); }; draw();
     const setG = (v) => { g = v; inp.querySelector('input').value = v; draw(); }, por = (food.por || []).filter((p) => p[1] > 0);
     GT.sheet(food.n, [food.brand ? h('p.mutedt', food.brand) : null, por.length ? h('div.btns', por.map(([n, w]) => btn(`${n}, ${fmt(w)} g`, () => setG(w), 'small ghost'))) : null, h('div.grid2', field('Amount', inp), h('div.btns', btn('½', () => setG(Math.round(g / 2)), 'ghost'), btn('×2', () => setG(Math.round(g * 2)), 'ghost'))), onadd ? null : GT.seg(GT.MEALS.map((m, i) => [i, m]), ml, (v) => { ml = v; }), out, h('p.mutedt', `Per 100 g: ${line(food)}, salt ${fmt(food.salt, 2)} g.${food.off ? ' From Open Food Facts, entered by volunteers, so compare with the label.' : food.common ? ' Typical values. Home recipes vary.' : ''}`)],
@@ -39,7 +39,7 @@
 
   /* ---------- Barcode ---------- */
   GT.scan = async function (cb) {
-    let cam = null, stop = false; const box = h('div.scanbox', { id: 'scanbox' }), msg = h('p.mutedt', 'Point the camera at the barcode and hold steady.'), man = GT.numIn('', { ph: '5941234567890', int: 1, label: 'Barcode number' });
+    let cam = null, stop = false; const box = h('div.scanbox', { id: 'scanbox' }), msg = h('p.mutedt', 'Point the camera at the barcode and hold steady.'), man = GT.numIn('', { ph: '5941234567890', int: 1, label: 'Barcode number', max: 14 });
     const end = async () => { stop = true; if (cam) { const c = cam; cam = null; try { await c.stop(); c.clear(); } catch (e) {} } }, sh = GT.sheet('Scan barcode', [box, msg, field('Or type the number', man), btn('Look up', () => { const v = man.value.replace(/\D/g, ''); if (v.length < 8) return GT.toast('A barcode has 8 to 13 digits.', 'bad'); look(v); }, 'ghost')], { onclose: end });
     const look = async (code) => { msg.textContent = `Looking up ${code}`; try { const f = await GT.offCode(code); await end(); sh.close(); if (f) return cb(f); if (await GT.ask('Product not found', 'Nobody has added its values to Open Food Facts yet. Type them in from the label once, and the next scan will know it.', 'Enter values')) GT.ownFood({ code }, cb); } catch (e) { msg.textContent = navigator.onLine ? 'The product database did not answer. Try again.' : 'You are offline. Scanning needs internet.'; if (!cam && !stop) start(); } };
     const start = async () => {

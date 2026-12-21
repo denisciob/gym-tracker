@@ -6,7 +6,7 @@
   /* ---------- Start ---------- */
   const blankSets = function (it, tpl) { // fills weights from the template, or from the next target
     const ready = GT.readiness(), pk = tpl ? GT.planKg(tpl) : null; let tg = GT.nextTarget(it.ex, it.lo, it.hi, it.plan, ready), n = it.plan;
-    if (pk && pk.mine && !(tg && tg.kg === pk.kg)) { const light = GT.deloadOn() || (ready != null && ready < 30), kg = light ? GT.round(pk.kg * 0.9, GT.step(GT.ex(it.ex))) : pk.kg; tg = { kg, reps: it.lo, why: light ? `Your template says ${GT.kg(pk.kg)} kg. About 10% lighter ${GT.deloadOn() ? 'in a deload week' : 'because readiness is very low'}.` : 'The weight you set in the template.', down: light }; }
+    if (pk && pk.mine && !(tg && tg.kg === pk.kg)) { const light = GT.deloadOn() || (ready != null && ready < 30), kg = light ? GT.round(pk.kg * 0.9, GT.step(GT.ex(it.ex))) : pk.kg; tg = { kg, reps: it.lo, why: light ? `Your template says ${GT.kg(pk.kg)} kg. About 10% lighter ${GT.deloadOn() ? 'in a deload week' : 'because readiness is very low'}.` : '', down: light }; }
     if (GT.deloadOn()) n = Math.max(1, Math.ceil(n / 2)); else if (ready != null && ready < 30) n = Math.max(1, n - 1);
     it.tg = tg ? { kg: tg.kg, reps: tg.reps, why: tg.why, dir: tg.up ? 1 : tg.down ? -1 : 0 } : null; it.sets = [...Array(n)].map(() => ({ t: 'N', kg: tg ? tg.kg : null, reps: null, rir: null, done: false }));
   };
@@ -18,23 +18,43 @@
   };
   const sv = () => GT.save('active');
 
-  /* ---------- Rest timer ---------- */
-  let ctx = null, beepAt = null, restEl = null, tick = null, lock = null;
-  const audio = () => { if (!S.settings.sound) return; try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); } catch (e) {} };
-  const beep = () => { if (S.settings.vibrate && navigator.vibrate) navigator.vibrate([180, 90, 180]); if (!ctx || !S.settings.sound) return; [0, 0.22, 0.44].forEach((t, i) => { const o = ctx.createOscillator(), g = ctx.createGain(), at = ctx.currentTime + t; o.frequency.value = i === 2 ? 1180 : 880; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.35, at + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.17); o.connect(g).connect(ctx.destination); o.start(at); o.stop(at + 0.2); }); };
-  GT.startRest = function (sec, name) { if (!S.settings.rest || !S.active) return; S.active.rest = { end: Date.now() + sec * 1000, total: sec, name }; beepAt = S.active.rest.end; sv(); drawRest(); };
+  /* ---------- Rest timer. Counts down and stops at 0:00. Three, two, one, go, then a timer beep and three flashes. ---------- */
+  let ctx = null, restEl = null, tick = null, lock = null, cd = null, voice, primed = false;
+  const talk = () => 'speechSynthesis' in window && S.settings.sound && S.settings.voice !== false;
+  const NOVELTY = /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Eddy|Flo|Fred|Good News|Grandma|Grandpa|Jester|Junior|Kathy|Organ|Ralph|Reed|Rocko|Sandy|Shelley|Superstar|Trinoids|Whisper|Wobble|Zarvox/;
+  const pickVoice = () => { const vs = speechSynthesis.getVoices().filter((v) => /^en[-_]/i.test(v.lang) && !NOVELTY.test(v.name)); voice = ['Samantha', 'Daniel', 'Karen', 'Moira', 'Tessa', 'Serena', 'Arthur', 'Martha', 'Aaron', 'Nicky', 'Google US English', 'Google UK English Female'].map((n) => vs.find((v) => v.name.startsWith(n))).find(Boolean) || vs.find((v) => v.default) || vs.find((v) => /^en[-_]US/i.test(v.lang)) || vs[0] || null; };
+  if ('speechSynthesis' in window) speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', pickVoice);
+  const say = (t) => { if (!talk()) return false; try { if (!voice) pickVoice(); const u = new SpeechSynthesisUtterance(t); u.lang = voice ? voice.lang : 'en-US'; if (voice) u.voice = voice; u.rate = 1.05; speechSynthesis.speak(u); return true; } catch (e) { return false; } };
+  const audio = () => { // called from a tap: iPhone only lets sound and speech start after one
+    if (!S.settings.sound) return; try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); } catch (e) {}
+    if (talk() && !primed) { primed = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} }
+  };
+  const tone = (at, f, dur, type, vol) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.008); g.gain.setValueAtTime(vol, at + dur - 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + dur); o.connect(g).connect(ctx.destination); o.start(at); o.stop(at + dur + 0.02); };
+  const canBeep = () => ctx && S.settings.sound && ctx.state === 'running';
+  const count = (n) => { if (!say(['One', 'Two', 'Three'][n - 1]) && canBeep()) tone(ctx.currentTime, 880, 0.09, 'sine', 0.4); };
+  const ring = () => { // the rest is over
+    const spoke = say('Go!'), lag = spoke ? 0.45 : 0;
+    if (canBeep()) for (let i = 0; i < 3; i++) { const t = ctx.currentTime + lag + i * 0.5; tone(t, 2093, 0.075, 'square', 0.13); tone(t + 0.12, 2093, 0.075, 'square', 0.13); }
+    if (S.settings.vibrate && navigator.vibrate) navigator.vibrate([200, 300, 200, 300, 200]);
+    if (restEl) { restEl.style.setProperty('--lag', lag + 's'); restEl.classList.remove('rbell'); void restEl.offsetWidth; restEl.classList.add('rbell'); }
+    const fl = h('div.rflash', { style: { 'animation-delay': lag + 's' } }); document.body.append(fl); setTimeout(() => fl.remove(), 1700 + lag * 1000);
+  };
+  GT.startRest = function (sec, name) { if (!S.settings.rest || !S.active) return; S.active.rest = { end: Date.now() + sec * 1000, total: sec, name }; sv(); drawRest(); };
   function drawRest() {
     const r = S.active && S.active.rest; if (!r || !location.hash.startsWith('#/workout')) { if (restEl) { restEl.remove(); restEl = null; } return; }
-    const left = (r.end - Date.now()) / 1000; if (left < -90) { S.active.rest = null; sv(); return drawRest(); }
-    if (!restEl) { const stop = () => { S.active.rest = null; beepAt = null; sv(); drawRest(); }, mv = (n) => () => { const q = S.active.rest; q.end = Math.max(Date.now(), q.end) + n * 1000; q.total = Math.max(q.total, (q.end - Date.now()) / 1000); beepAt = q.end > Date.now() + 500 ? q.end : null; sv(); drawRest(); }; restEl = h('div.rest', { role: 'timer' }, h('div.prog'), h('b'), h('button', { onclick: mv(-15), 'aria-label': '15 seconds less' }, '−15'), h('button', { onclick: mv(15), 'aria-label': '15 seconds more' }, '+15'), h('button', { onclick: stop }, 'Skip')); document.body.append(restEl); }
-    restEl.classList.toggle('over', left <= 0); GT.put(restEl.querySelector('b'), h('small', left > 0 ? 'Rest' : 'Go. Next set'), (left < 0 ? '+' : '') + GT.mmss(Math.abs(left < 0 ? Math.floor(-left) : Math.ceil(left)))); restEl.querySelector('.prog').style.width = GT.clamp(left / r.total, 0, 1) * 100 + '%';
-    if (beepAt && Date.now() >= beepAt) { if (Date.now() - beepAt < 4000) beep(); beepAt = null; }
+    const now = Date.now(), left = (r.end - now) / 1000; if (left < -120) { S.active.rest = null; sv(); return drawRest(); }
+    if (!restEl) { const stop = () => { S.active.rest = null; sv(); drawRest(); }, mv = (n) => () => { audio(); const q = S.active.rest; q.end = n > 0 ? Math.max(Date.now(), q.end) + n * 1000 : Math.max(Date.now() + 600, q.end + n * 1000); q.total = Math.max(q.total, (q.end - Date.now()) / 1000); sv(); drawRest(); }; restEl = h('div.rest', { role: 'timer' }, h('div.prog'), h('b', h('small'), h('span')), h('button.rm', { onclick: mv(-15), 'aria-label': '15 seconds less' }, '\u221215'), h('button', { onclick: mv(15), 'aria-label': '15 seconds more' }, '+15'), h('button.rs', { onclick: stop }, 'Skip')); document.body.append(restEl); }
+    const over = left <= 0, t = over ? '0:00' : GT.mmss(Math.ceil(left)), lab = over ? 'Rest over' : 'Rest';
+    if (restEl.dataset.t !== t + lab) { restEl.dataset.t = t + lab; restEl.querySelector('small').textContent = lab; restEl.querySelector('span').textContent = t; restEl.classList.toggle('rdone', over); restEl.querySelector('.rm').hidden = over; restEl.querySelector('.rs').textContent = over ? 'Done' : 'Skip'; }
+    restEl.querySelector('.prog').style.width = GT.clamp(left / r.total, 0, 1) * 100 + '%';
+    if (!cd || cd.end !== r.end) cd = { end: r.end, next: over ? -1 : Math.min(3, Math.floor(left)) }; // a new or changed rest
+    while (cd.next >= 0 && left <= cd.next + 0.12) { const n = cd.next--; if (now - (r.end - n * 1000) < 1500) n ? count(n) : ring(); } // nothing is played for a rest that ended while the app was closed
   }
   const wake = async () => { try { if (S.active && !lock && navigator.wakeLock && document.visibilityState === 'visible') { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch (e) {} };
   document.addEventListener('visibilitychange', () => { if (!document.hidden && location.hash.startsWith('#/workout')) { wake(); drawRest(); } });
   GT.drawActive = function (page) {
     clearInterval(tick); document.querySelectorAll('.resume').forEach((x) => x.remove());
-    if (page === 'workout') { wake(); drawRest(); tick = setInterval(() => { drawRest(); const c = document.getElementById('clock'); if (c && S.active) c.textContent = clock(); }, 250); }
+    if (page === 'workout') { wake(); drawRest(); tick = setInterval(() => { drawRest(); const c = document.getElementById('clock'); if (c && S.active) { const t = clock(); if (c.textContent !== t) c.textContent = t; } }, 100); }
     else { drawRest(); if (lock) lock.release().catch(() => {}); if (S.active && !document.getElementById('nav').hidden) document.body.append(h('button.resume', { onclick: () => GT.go('#/workout') }, h('span', S.active.edit ? 'Editing ' + S.active.n : S.active.n + ' is running'), h('span', 'Open'))); }
   };
   const clock = () => S.active.edit ? 'Editing' : GT.mmss((Date.now() - S.active.start) / 1000);
@@ -45,19 +65,21 @@
     const bw = w.bw || GT.bwAt(w.d), dialBox = h('div.wdial'), blocks = h('div.pager'), strip = h('div.wstrip'), foot = h('div.wfoot'); let pos = 0;
     const drawDial = () => { const d = GT.sessionDial(w); GT.put(dialBox, GT.gauge(d.any ? d.pos : null, { small: true, from: pos, label: d.any ? GT.ZONE[d.zone] : 'No', value: fmt(d.s.vol), unit: 'kg' }), h('div', h('strong', fmt(d.s.vol) + ' kg'), h('span.mutedt', d.any ? `${GT.pl(Math.round(d.s.hard * 2) / 2, 'hard set')}, ` : 'Tick a set to start'), d.any ? h('b', { style: { color: GT.ZONE_CSS[d.zone] } }, GT.ZONE[d.zone].toLowerCase() + ' volume') : null)); pos = d.any ? d.pos : 0; };
 
-    /* One exercise per screen. Swipe, tap the strip on top or use the button below; the height follows the exercise you are on. */
+    /* One exercise per screen. Move with the buttons only, no swiping; the height follows the exercise you are on. */
     let cur = w.cur || 0; const openSets = (it) => it.sets.filter((q) => !q.done && q.t !== 'W').length, ro = window.ResizeObserver && new ResizeObserver(() => fit());
     const fit = () => { const el = blocks.children[cur]; if (el && el.offsetHeight) blocks.style.height = el.offsetHeight + 'px'; };
     const settle = () => {
       const n = w.items.length, it = w.items[cur], nx = w.items[cur + 1]; w.cur = cur; fit(); strip.hidden = !n; if (!n) return GT.put(foot, h('p.empty', 'Nothing here yet.'), btn('Add exercise', add, 'wide', 'plus'));
-      GT.put(strip, h('div.wbars', w.items.map((x, i) => h('button' + (i === cur ? '.cur' : '') + (openSets(x) ? x.sets.some((q) => q.done) ? '.part' : '' : '.full'), { type: 'button', 'aria-label': `${GT.ex(x.ex).n}, ${i + 1} of ${n}`, 'aria-current': i === cur ? 'true' : null, onclick: () => show(i) }, h('i')))), h('button.link', { type: 'button', onclick: listSheet }, `${cur + 1} of ${n}`));
-      const ready = !openSets(it), go = nx ? btn(nx.g && nx.g === it.g ? 'Superset: ' : 'Next: ', () => show(cur + 1), ready ? '' : 'ghost') : btn(w.edit ? 'Save changes' : 'Finish workout', finish, ready && !w.items.some(openSets) ? '' : 'ghost'); if (nx) go.append(h('span.cut', GT.ex(nx.ex).n), icon('next'));
+      GT.put(strip, h('div.wbars', w.items.map((x, i) => h('button' + (i === cur ? '.cur' : '') + (openSets(x) ? x.sets.some((q) => q.done) ? '.part' : '' : '.full'), { type: 'button', 'aria-label': `${GT.ex(x.ex).n}, ${i + 1} of ${n}`, 'aria-current': i === cur ? 'true' : null, onclick: () => moveTo(i) }, h('i')))), h('button.link', { type: 'button', onclick: listSheet }, `${cur + 1} of ${n}`));
+      const ready = !openSets(it), go = nx ? btn(nx.g && nx.g === it.g ? 'Superset: ' : 'Next: ', () => moveTo(cur + 1), ready ? '' : 'ghost') : btn(w.edit ? 'Save changes' : 'Finish workout', finish, ready && !w.items.some(openSets) ? '' : 'ghost'); if (nx) go.append(h('span.cut', GT.ex(nx.ex).n), icon('next'));
       GT.put(foot, cur ? h('button.btn.ghost.sq', { type: 'button', 'aria-label': 'Previous exercise', onclick: () => show(cur - 1) }, icon('back')) : null, go, nx ? null : btn('Add exercise', add, 'ghost wide', 'plus'));
     };
     const show = (k, smooth = true) => { cur = GT.clamp(k, 0, Math.max(0, w.items.length - 1)); blocks.scrollTo({ left: cur * blocks.clientWidth, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' }); settle(); sv(); if (smooth && window.scrollY > 120) window.scrollTo({ top: 0, behavior: 'smooth' }); };
-    blocks.addEventListener('scroll', () => { const k = Math.round(blocks.scrollLeft / (blocks.clientWidth || 1)); if (k !== cur && w.items[k]) { cur = k; settle(); sv(); } }, { passive: true });
+    const moveTo = async (k) => { // moving on with sets left asks first, unless the next one is in the same superset
+      const it = w.items[cur], n = it ? openSets(it) : 0; if (k > cur && n && !w.edit && !(it.g && w.items.slice(cur + 1, k + 1).every((x) => x.g === it.g)) && !(await GT.ask(`Skip ${GT.pl(n, 'set')}?`, `You still have ${GT.pl(n, 'set')} of ${GT.ex(it.ex).n}. You can come back to ${n > 1 ? 'them' : 'it'} later.`, 'Skip', false, 'Stay'))) return; show(k);
+    };
     const add = () => GT.pickExercise('Add exercise', (id) => { w.items.push(mkItem(id)); cur = w.items.length - 1; drawAll(); });
-    const listSheet = () => { const sh = GT.sheet('Exercises', h('div.rows', w.items.map((x, i) => { const d = x.sets.filter((q) => q.done && q.t !== 'W').length, t = x.sets.filter((q) => q.t !== 'W').length; return row(GT.ex(x.ex).n, `${d} of ${GT.pl(t, 'set')}${x.g ? `, superset ${x.g}` : ''}`, d >= t ? icon('check', 'up') : i === cur ? h('span.tag.info', 'Here') : null, () => { sh.close(); show(i); }, GT.exPic(GT.ex(x.ex))); })), { foot: () => [btn(w.edit ? 'Cancel editing' : 'Discard', () => { sh.close(); discard(); }, 'ghost'), btn('Add exercise', () => { sh.close(); add(); }, '', 'plus')] }); };
+    const listSheet = () => { const sh = GT.sheet('Exercises', h('div.rows', w.items.map((x, i) => { const d = x.sets.filter((q) => q.done && q.t !== 'W').length, t = x.sets.filter((q) => q.t !== 'W').length; return row(GT.ex(x.ex).n, `${d} of ${GT.pl(t, 'set')}${x.g ? `, superset ${x.g}` : ''}`, d >= t ? icon('check', 'up') : i === cur ? h('span.tag.info', 'Here') : null, () => { sh.close(); moveTo(i); }, GT.exPic(GT.ex(x.ex))); })), { foot: () => [btn(w.edit ? 'Cancel editing' : 'Discard', () => { sh.close(); discard(); }, 'ghost'), btn('Add exercise', () => { sh.close(); add(); }, '', 'plus')] }); };
     const discard = async () => { if (await GT.ask(w.edit ? 'Cancel editing?' : 'Discard this workout?', w.edit ? 'Your changes are dropped. The saved workout stays.' : 'All sets from this session are lost.', w.edit ? 'Drop changes' : 'Discard', true)) { S.active = null; sv(); drawRest(); GT.go('#/train'); } };
     const warm = (it) => { const e = GT.ex(it.ex), top = Math.max(0, ...it.sets.map((q) => q.kg || 0)); if (e.bw || !top) it.sets.unshift({ t: 'W', kg: e.bw ? 0 : null, reps: null, pr: 8, done: false }); else it.sets.unshift(...GT.warmups(top, e).map((x) => ({ t: 'W', kg: x.kg, reps: null, pr: x.reps, rir: null, done: false }))); drawAll(); };
 
@@ -70,8 +92,8 @@
       const body = h('tbody'); let wn = 0;
       it.sets.forEach((s, i) => {
         if (s.t !== 'W') wn++; const pv = s.t === 'W' ? null : pw[wn - 1], tr = h('tr' + (s.done ? '.done' : '')), tgR = it.tg ? it.tg.reps : it.lo;
-        const kg = GT.numIn(s.kg, { ph: e.bw && !e.as ? '+0' : '0', label: `Set ${i + 1} weight`, on: (v) => { const old = s.kg; s.kg = v; it.sets.slice(i + 1).forEach((q, j) => { if (!q.done && q.t === s.t && (q.kg == null || q.kg === old || q.auto)) { q.kg = v; q.auto = 1; const inp = body.children[i + 1 + j] && body.querySelectorAll('tr.sr')[i + 1 + j]; if (inp) inp.querySelector('input').value = v == null ? '' : v; } }); if (s.done) { upd(); } sv(); } });
-        const reps = GT.numIn(s.reps, { ph: String(s.t === 'W' ? s.pr || 8 : tgR), int: 1, label: `Set ${i + 1} ${uR}`, on: (v) => { s.reps = v == null ? null : Math.round(v); if (s.done) { if (!s.reps) { s.done = false; tr.classList.remove('done'); } upd(); } sv(); } });
+        const kg = GT.numIn(s.kg, { ph: e.bw && !e.as ? '+0' : '0', step: GT.step(e), label: `Set ${i + 1} weight`, on: (v) => { const old = s.kg; s.kg = v; it.sets.slice(i + 1).forEach((q, j) => { if (!q.done && q.t === s.t && (q.kg == null || q.kg === old || q.auto)) { q.kg = v; q.auto = 1; const inp = body.children[i + 1 + j] && body.querySelectorAll('tr.sr')[i + 1 + j]; if (inp) inp.querySelector('input').value = v == null ? '' : v; } }); if (s.done) { upd(); } sv(); } });
+        const reps = GT.numIn(s.reps, { ph: String(s.t === 'W' ? s.pr || 8 : tgR), int: 1, step: e.t ? 5 : 1, label: `Set ${i + 1} ${uR}`, on: (v) => { s.reps = v == null ? null : Math.round(v); if (s.done) { if (!s.reps) { s.done = false; tr.classList.remove('done'); } upd(); } sv(); } });
         const rs = rir ? GT.select([['', '–'], ...[0, 1, 2, 3, 4].map((x) => [x, String(x)]), [5, '5+']], s.rir, (v) => { s.rir = v === '' ? null : +v; if (s.done) upd(); sv(); }) : null; if (rs) { rs.className = 'rirb'; rs.setAttribute('aria-label', 'Reps in reserve'); rs.style.cssText = 'background-image:none;padding:0;text-align-last:center;border-color:transparent;background-color:var(--sunk);min-height:56px;font-size:18px'; }
         const pr = h('td.prb', { colspan: 6 }), prTr = h('tr', { hidden: true }, pr);
         const upd = () => { const same = it.sets.slice(0, i).some((q) => q.done && q.t !== 'W' && (q.kg || 0) >= (s.kg || 0) && q.reps >= s.reps), got = s.done && !same ? GT.prFor(it.ex, s, bw, hs) : []; s.pr1 = got.length ? got : undefined; prTr.hidden = !got.length; if (got.length) pr.textContent = 'New record: ' + got.map((x) => ({ weight: 'heaviest weight', '1RM': `1RM ${fmt(GT.e1rm(GT.liftLoad(e, s, bw), s.reps, s.rir), 1)} kg`, reps: 'most reps at this weight', longest: 'longest set' }[x])).join(', '); drawDial(); settle(); };
@@ -86,7 +108,7 @@
       });
       const t = it.tg;
       GT.add(el, h('div.exh', h('button', { type: 'button', onclick: () => GT.go('#/exercise/' + encodeURIComponent(it.ex)), 'aria-label': 'About ' + e.n }, GT.exPic(e)), h('button.nm', { type: 'button', onclick: () => GT.go('#/exercise/' + encodeURIComponent(it.ex)) }, h('b', e.n), h('small', `${it.lo}-${it.hi} ${uR}${it.g ? `, superset ${it.g}` : ''}${e.x2 ? ', per dumbbell' : ''}`)), h('button.iconbtn', { type: 'button', 'aria-label': 'Exercise options', onclick: () => exMenu(it, k) }, icon('more'))),
-        t && !w.edit ? h('div.target-line', h('b', { class: t.dir > 0 ? 'up' : t.dir < 0 ? 'dn' : '' }, `Aim for ${t.kg ? GT.kg(t.kg) + ' kg × ' : ''}${t.reps}`), h('span.mutedt', t.why)) : !hs.length && !w.edit ? h('div.target-line', h('span.mutedt', 'First time here. Pick a weight you could lift 2 more times than the target.')) : null, it.note ? h('div.note', it.note) : null,
+        w.edit ? null : e.t ? h('div.target-line', h('b', `Aim for at least ${Math.max(it.lo, ...hs.flatMap((x) => x.sets.filter((q) => q.t !== 'W').map((q) => q.reps || 0)))} ${e.t === 'time' ? 'seconds' : 'metres'}${t && t.kg ? ` with ${GT.kg(t.kg)} kg` : ''}`)) : t ? h('div.target-line', h('b', { class: t.dir > 0 ? 'up' : t.dir < 0 ? 'dn' : '' }, `Aim for ${t.kg ? GT.kg(t.kg) + ' kg × ' : ''}${t.reps}`), t.why && t.why !== 'The weight you set in the template.' ? h('span.mutedt', t.why) : null) : null, it.note ? h('div.note', it.note) : null,
         h('table.sets', h('thead', h('tr', h('th', 'Set'), h('th', 'Last'), h('th', e.as ? 'assist kg' : e.bw ? '+kg' : 'kg'), h('th', uR), rir ? h('th', h('button', { type: 'button', style: { 'text-decoration': 'underline dotted' }, onclick: () => GT.sheet('Reps in reserve (RIR)', [h('p.lead', 'How many more clean reps you could have done.'), h('p', '0 means failure. 1-3 is the sweet spot for growth on most sets. From 5 up, the set counts as half, because growth drops the further you stop from failure.'), GT.ref('robinson'), GT.ref('refalo')]) }, 'RIR')) : null, h('th', ''))), body),
         h('div.exf', btn('Set', () => { const l = it.sets[it.sets.length - 1]; it.sets.push({ t: l && l.t === 'D' ? 'D' : 'N', kg: l ? l.kg : null, reps: null, rir: null, done: false }); re(); }, 'small ghost', 'plus'), e.t === 'time' ? btn('Stopwatch', () => watch(it, re), 'small ghost', 'timer') : null));
       return el;
