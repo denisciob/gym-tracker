@@ -87,6 +87,14 @@
       else if (plan.length) out.push(mat(null, h('div.plan-now', plan.map((p) => h('div', h('p.big', p.n), h('p.mutedt', p.items.slice(0, 4).map((i) => GT.ex(i.ex).n).join(', ') + (p.items.length > 4 ? ` and ${p.items.length - 4} more` : '')), h('div', { style: { 'margin-top': '12px' } }, btn('Start workout', () => GT.startWorkout(p), 'wide')))), GT.deloadOn() ? h('p.mutedt', `Deload week until ${D.show(S.settings.deload, { weekday: 'long' })}.`) : null)));
       else { let nx = null; for (let i = 1; i < 8 && !nx; i++) { const id = ((S.schedule || {})[(dow + i) % 7] || [])[0], tp = (S.templates || []).find((x) => x.id === id); if (tp) nx = [tp, D.LONG[(dow + i) % 7]]; } out.push(mat(null, h('div.plan-now', h('p.big', nx ? 'Rest day' : 'Nothing planned'), h('p.mutedt', nx ? `Next up: ${nx[0].n} on ${nx[1]}.` : 'Plan your week in Train, or just start.'), h('div.btns.eq', btn('Start anyway', () => GT.pickStart(), 'ghost'), btn('Log cardio', () => GT.cardioSheet(), 'ghost'))))); }
     }
+    /* progress over the last month, only when there is some */
+    const pg = GT.progress30(); if (pg.show) {
+      const info = h('p.pgc-info', { 'aria-live': 'polite' }), big = Math.round(pg.gain) >= 1;
+      const chips = pg.lifts.map((l) => { const e = GT.ex(l.id), c = h('button.pgc-chip', { type: 'button', 'aria-pressed': 'false', onclick: () => { const on = c.getAttribute('aria-pressed') !== 'true'; chips.forEach((x) => x.setAttribute('aria-pressed', 'false')); c.setAttribute('aria-pressed', String(on)); GT.put(info, on ? [h('b', e.n), `: ${fmt(l.from, 1)} \u2192 ${fmt(l.to, 1)} kg estimated 1RM, best set ${l.set.kg ? GT.kg(l.set.kg) + ' kg × ' : ''}${l.set.reps}.`, l.pr ? h('span.pgc-pr', 'PR') : null] : []); } }, e.n, h('em', `+${Math.max(1, Math.round(l.ch * 100))}%`)); return c; });
+      out.push(mat(['Your progress', h('span.mutedt', 'Last 30 days')], h('div.pgc-top', h('div.pgc-big', h('b', big ? `+${Math.round(pg.gain)}%` : GT.pl(pg.prs, 'PR')), h('small', big ? 'vs the month before' : 'this month')), GT.spark(pg.line, 220, 48)),
+        h('p.pgc-sub', `Estimated 1RM, last 12 weeks.${big && pg.prs ? ` ${GT.pl(pg.prs, 'PR')} this month.` : ''}`), chips.length ? h('div.pgc-chips', chips) : null, info));
+    }
+
     /* readiness */
     out.push(mat(null, rd == null ? row('Morning check-in', hr < 14 ? 'Four taps. Adjusts today\u2019s targets' : 'Sleep, energy, soreness, stress', null, () => GT.checkinSheet(), icon('moon')) : row(`Readiness ${rd} of 100`, rd < 40 ? 'Take it easier: lighter targets, 2-3 reps in reserve' : rd < 60 ? 'Normal session, do not chase records' : 'Good day to push', null, () => GT.checkinSheet(), icon('moon'))));
 

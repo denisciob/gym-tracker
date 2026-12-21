@@ -202,6 +202,22 @@
 
 
 
+  /* Progress card on Today. For every lift with a load: best estimated 1RM of the last 30 days against the best of days 31 to 90.
+     The line is the mean of each lift's 30-day best, as a share of its best now, week by week for 12 weeks. */
+  GT.progress30 = () => GT.memo('prog30', () => {
+    const today = D.key(), a = D.add(today, -30), b = D.add(today, -90), lifts = [], weeks = [...Array(12)].map((_, k) => D.add(today, -7 * (11 - k)));
+    for (const id of Object.keys(GT.useCount())) {
+      const hs = GT.hist(id).filter((h) => h.best > 0), now = hs.filter((h) => h.d > a), pre = hs.filter((h) => h.d > b && h.d <= a); if (!now.length || !pre.length) continue;
+      const top = now.reduce((x, h) => h.best > x.best ? h : x), from = Math.max(...pre.map((h) => h.best)), e = GT.ex(id), bw = GT.bwAt(top.d), set = top.sets.reduce((x, s) => GT.orm(e, s, bw) > GT.orm(e, x, bw) ? s : x);
+      let v = weeks.map((t) => { const w = hs.filter((h) => h.d <= t && h.d > D.add(t, -30)); return w.length ? Math.max(...w.map((h) => h.best)) : null; });
+      v = v.map((x, i) => x != null ? x : v.slice(0, i).reverse().find((y) => y != null) ?? v.slice(i).find((y) => y != null)); // carry the last value forward, the first one back
+      lifts.push({ id, from, to: top.best, ch: top.best / from - 1, set, pr: top.best > Math.max(...hs.filter((h) => h.d <= a).map((h) => h.best)) * 1.002, v: v.map((x) => x / top.best) });
+    }
+    const prs = S.workouts.filter((w) => w.d > a).reduce((n, w) => n + new Set(GT.workoutPRs(w).map((p) => p.ex)).size, 0);
+    const gain = lifts.length ? GT.sum(lifts, (l) => l.ch) / lifts.length * 100 : 0, line = weeks.map((_, k) => GT.sum(lifts, (l) => l.v[k]) / (lifts.length || 1));
+    return { lifts: lifts.filter((l) => l.ch > 0.005).sort((x, y) => y.ch - x.ch).slice(0, 3), gain, prs, line, show: (gain >= 1 && lifts.some((l) => l.ch > 0.005)) || prs > 0 };
+  });
+
   /* ---------- Next target (double progression) ---------- */
   const BIG = ['squat', 'hinge'];
   GT.step = function (ex) {
