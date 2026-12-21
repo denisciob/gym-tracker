@@ -215,7 +215,7 @@
     }
     const prs = S.workouts.filter((w) => w.d > a).reduce((n, w) => n + new Set(GT.workoutPRs(w).map((p) => p.ex)).size, 0);
     const gain = lifts.length ? GT.sum(lifts, (l) => l.ch) / lifts.length * 100 : 0, line = weeks.map((_, k) => GT.sum(lifts, (l) => l.v[k]) / (lifts.length || 1));
-    return { lifts: lifts.filter((l) => l.ch > 0.005).sort((x, y) => y.ch - x.ch).slice(0, 3), gain, prs, line, show: (gain >= 1 && lifts.some((l) => l.ch > 0.005)) || prs > 0 };
+    return { all: lifts, lifts: lifts.filter((l) => l.ch > 0.005).sort((x, y) => y.ch - x.ch).slice(0, 3), gain, prs, line, show: (gain >= 1 && lifts.some((l) => l.ch > 0.005)) || prs > 0 };
   });
 
   /* ---------- Next target (double progression) ---------- */
@@ -227,18 +227,22 @@
     if (ex.m === 'i') return 2.5;
     return big ? 5 : 2.5;
   };
-  GT.nextTarget = function (id, lo = 8, hi = 12, nsets = 3, ready = null) {
+  /* the rep range you use for an exercise: from a template, else from the last workout with it */
+  GT.rangeOf = function (id) { for (const t of S.templates || []) { const i = t.items.find((x) => x.ex === id); if (i) return i; } for (let k = S.workouts.length - 1; k >= 0; k--) { const i = S.workouts[k].items.find((x) => x.ex === id && x.lo); if (i) return { lo: i.lo, hi: i.hi, sets: i.plan || 3 }; } return { lo: 8, hi: 12, sets: 3 }; };
+  /* Reps you need on every set before the next weight, when that weight is over 10% heavier (small dumbbells, light cables); 0 when you can just add weight */
+  GT.repsFirst = function (ex, kg, lo) { const load = GT.liftLoad(ex, { kg }, GT.bwAt(D.key())), jump = load > 0 ? GT.step(ex) / load : 0; return jump > 0.1 ? Math.min(20, Math.ceil(30 * ((1 + lo / 30) * (1 + jump) - 1))) : 0; };
+  GT.nextTarget = function (id, lo = 8, hi = 12, nsets = 3) {
     const ex = GT.ex(id), h = GT.hist(id); if (!h.length || ex.t) return null;
     const last = h[h.length - 1], work = last.sets.filter((s) => s.t === 'N' || s.t === 'F' || !s.t); if (!work.length) return null;
     const kg = Math.max(...work.map((s) => s.kg || 0)), at = work.filter((s) => (s.kg || 0) === kg), minR = Math.min(...at.map((s) => s.reps)), maxR = Math.max(...at.map((s) => s.reps));
     const st = GT.step(ex), dir = ex.as ? -1 : 1; let t;
-    if (minR >= hi && at.length >= Math.min(2, nsets)) t = { kg: Math.max(0, kg + dir * st), reps: lo, why: `You hit ${hi}+ reps on every set, so add weight.`, up: 1 };
+    const need = GT.repsFirst(ex, kg, lo);
+    if (minR >= hi && minR < need) t = { kg, reps: minR + 1, why: `The next weight is ${GT.fmt(st / kg * 100)}% heavier. Get ${need} reps on every set first.` };
+    else if (minR >= hi && at.length >= Math.min(2, nsets)) t = { kg: Math.max(0, kg + dir * st), reps: lo, why: `You hit ${hi}+ reps on every set, so add weight.`, up: 1 };
     else if (maxR < lo && h.length > 1 && Math.max(...h[h.length - 2].sets.map((s) => s.reps)) < lo) t = { kg: GT.round(kg * 0.925, st), reps: hi - 2, why: `Two sessions below ${lo} reps. Drop a little and build back up.`, down: 1 };
     else t = { kg, reps: Math.min(hi, minR + 1), why: `Same weight, one more rep on your weakest set (${minR} last time).` };
     const dl = GT.deloadOn();
     if (dl) t = { kg: GT.round(kg * 0.9, st), reps: lo, why: 'Deload week: about 10% lighter, half the sets, nothing near failure.', down: 1 };
-    else if (ready != null && ready < 40 && t.up) t = { kg, reps: lo, why: 'Low readiness today. Keep the weight and leave 2-3 reps in reserve.' };
-    else if (ready != null && ready < 30) t = { kg: GT.round(kg * 0.9, st), reps: lo, why: 'Very low readiness. Go about 10% lighter and skip the last set.', down: 1 };
     return t;
   };
   /* weight for a template item: the one you typed, until you train the exercise after typing it; then the app's own target */
@@ -248,6 +252,58 @@
   };
   GT.kgText = (id, kg) => { const e = GT.ex(id); return !kg ? '' : e.as ? `${GT.kg(kg)} kg assistance` : `${e.bw ? '+' : ''}${GT.kg(kg)} kg${e.x2 ? ' each' : ''}`; };
   GT.deloadOn = () => S.settings.deload && D.key() <= S.settings.deload;
+
+  /* ---------- Suggested changes: weight, reps and sets, from what you logged ----------
+     One suggestion per exercise and rep range, the most useful one. Weight rule: ACSM 2009, add 2-10% once you beat the top of the range.
+     Reps instead of weight when the next jump is bigger than that (Plotkin 2022 found both grow muscle alike). */
+  /* sets a week your plan gives a muscle, helpers at half; null without a weekly plan */
+  GT.planned = () => GT.memo('planned', () => { const o = {}; let any = false; Object.values(S.schedule || {}).forEach((ids) => (ids || []).forEach((id) => { const t = (S.templates || []).find((x) => x.id === id); if (!t) return; any = true; t.items.forEach((i) => { const e = GT.ex(i.ex); if (e.h === 1) return; e.p.forEach((m) => { o[m] = (o[m] || 0) + i.sets; }); e.s.forEach((m) => { o[m] = (o[m] || 0) + i.sets / 2; }); }); })); return any ? o : null; });
+  GT.recs = () => GT.memo('recs', () => {
+    if (GT.deloadOn() || !S.workouts.length) return [];
+    const day = D.key(), M = GT.muscles(), G = {}, out = [], by = {}, plan = GT.planned(), short = (m) => !plan || (plan[m] || 0) < M[m].z.optLow; S.workouts.forEach((w) => { by[w.id] = w; });
+    (S.templates || []).forEach((tp) => tp.items.forEach((i) => { const k = `${i.ex}|${i.lo}-${i.hi}`; (G[k] = G[k] || { key: k, ex: i.ex, lo: i.lo, hi: i.hi, use: [] }).use.push([tp, i]); }));
+    const top = (h) => { const w = h.sets.filter((q) => q.t !== 'D'), kg = Math.max(0, ...w.map((q) => q.kg || 0)), at = w.filter((q) => (q.kg || 0) === kg), r = at.map((q) => q.reps), rir = at.map((q) => q.rir).filter((x) => x != null); return { d: h.d, kg, r, n: r.length, min: Math.min(...r), max: Math.max(...r), drop: r.length > 2 ? (r[0] - r[r.length - 1]) / r[0] : 0, last: r[r.length - 1], rir: rir.length >= 2 ? mean(rir) : null }; };
+    const when = (x) => D.show(x.d, { day: 'numeric', month: 'short' }), list = (x) => x.r.join(', ');
+    for (const k in G) {
+      const g = G[k], e = GT.ex(g.ex), it = g.use[0][1]; if (e.gone || e.k === 'stretch' || e.t === 'dist') continue;
+      const ch = Math.max(0, ...g.use.map((u) => u[1].chAt || 0)), hs = GT.hist(g.ex).filter((h) => { const j = by[h.w] && by[h.w].items.find((x) => x.ex === g.ex); return h.d > D.add(day, -45) && h.s > ch && j && (j.lo || g.lo) === g.lo && (j.hi || g.hi) === g.hi && h.sets.some((q) => q.t !== 'D'); }).slice(-4).map(top);
+      if (hs.length < 2 || D.diff(day, hs[hs.length - 1].d) > 21) continue;
+      const L = hs[hs.length - 1], P = hs[hs.length - 2], st = GT.step(e), dir = e.as ? -1 : 1, need = GT.repsFirst(e, L.kg, g.lo), u = e.x2 ? ' each' : e.as ? ' assistance' : '', q = M[e.p[0]], mus = e.p[0] ? GT.MUSCLES[e.p[0]].toLowerCase() : '';
+      const add = (kind, pr, to, why, set, ref) => out.push({ id: `rec-${kind}-${k}`, kind, pr, ex: g.ex, lo: g.lo, hi: g.hi, use: g.use, to, why, set, ref }), kgs = (a, b) => `${e.bw && !e.as ? '+' : ''}${GT.kg(a)} \u2192 ${e.bw && !e.as ? '+' : ''}${GT.kg(b)} kg${u}`;
+      if (e.t === 'time') { if (L.n >= 1 && L.min >= g.hi && P.max >= g.lo) add('more', 70, `${g.lo}-${g.hi} \u2192 ${g.hi}-${g.hi + 20} sec`, `You held ${list(L)} seconds on ${when(L)}, past the top of your range.`, { lo: g.hi, hi: g.hi + 20 }); continue; }
+      const full = L.n >= Math.min(2, it.sets), easy = L.rir != null && P.rir != null && L.rir >= 3.5 && P.rir >= 3.5 && L.min >= g.lo;
+      if (full && (L.min >= g.hi || easy)) {
+        const why = L.min >= g.hi ? `${list(L)} reps on ${when(L)}, the top of your ${g.lo}-${g.hi} range on every set.` : `You kept about ${GT.fmt(mean([L.rir, P.rir]))} reps in reserve two sessions in a row, so the weight is too light to do much.`;
+        if (need > g.hi && L.min < need) add('reps', 84, `${g.lo}-${g.hi} \u2192 ${g.lo}-${need} reps`, `${why} The next weight is ${GT.fmt(st / L.kg * 100)}% heavier and would drop you under ${g.lo} reps, so build reps at ${GT.kg(L.kg)} kg${u} first.`, { lo: g.lo, hi: need }, 'plotkin');
+        else add('up', 90, kgs(L.kg, Math.max(0, L.kg + dir * st)), why, { kg: Math.max(0, L.kg + dir * st) }, 'acsm'); continue;
+      }
+      if (L.max < g.lo && P.max < g.lo && L.kg > 0) { const kg = e.as ? L.kg + st : Math.min(L.kg - st, GT.round(L.kg * 0.925, st)); if (kg > 0) { add('down', 95, kgs(L.kg, kg), `Best set ${P.max} reps on ${when(P)} and ${L.max} on ${when(L)}, both under ${g.lo}. Go lighter, hit the range, then build back up.`, { kg }); continue; } }
+      if (it.sets > 2 && L.n > 2 && P.n > 2 && L.drop >= 0.35 && P.drop >= 0.35 && L.last < g.lo) { add('fewer', 74, `${it.sets} \u2192 ${it.sets - 1} sets`, `Your reps fall from ${L.r[0]} to ${L.last} by the last set, two sessions in a row. Drop that set, or rest longer before it.`, { sets: it.sets - 1 }, 'singer'); continue; }
+      const pl = GT.plateau(g.ex); if (pl) {
+        const since = `No new best since ${D.show(pl.since, { day: 'numeric', month: 'short' })}.`;
+        if (q && q.zone < 2 && !short(e.p[0])) continue; // the plan has enough sets, they were just not done
+        if (q && q.zone < 2 && it.sets < 5) add('sets', 78, `${it.sets} \u2192 ${it.sets + 1} sets`, `${since} You average ${GT.fmt(q.v, 1)} hard sets a week for ${mus}, below the green zone, so add work before changing anything else.`, { sets: it.sets + 1 }, 'pelland');
+        else {
+          const [lo, hi] = e.m === 'c' ? (g.lo >= 8 ? [5, 8] : [8, 12]) : g.hi <= 12 ? [12, 15] : [8, 12], best = Math.max(...GT.hist(g.ex).slice(-4).map((h) => h.best)), bw = GT.bwAt(day); let kg = null;
+          if (best > 0 && !e.as) for (let x = GT.round(L.kg * 1.5, st); x >= st; x -= st) if (GT.e1rm(GT.liftLoad(e, { kg: x }, bw), lo + 1, lo < 8 ? 1 : 2) <= best) { kg = x; break; }
+          if (kg && kg !== L.kg && !(lo === g.lo && hi === g.hi)) add('range', 72, `${g.lo}-${g.hi} at ${GT.kg(L.kg)} kg \u2192 ${lo}-${hi} at ${GT.kg(kg)} kg${u}`, `${since} Volume for ${mus} is fine, so try a different rep range for 4-6 weeks.`, { lo, hi, kg });
+        }
+      }
+    }
+    /* muscles outside their green zone: one set more or less on the best exercise for it */
+    if (D.diff(day, GT.firstDay()) >= 13) for (const m in M) {
+      const q = M[m], more = q.main && q.zone < 2 && short(m), less = q.zone > 3; if (!more && !less) continue;
+      const c = Object.values(G).filter((g) => GT.ex(g.ex).p.includes(m) && !GT.ex(g.ex).t && !out.some((r) => r.ex === g.ex) && (more ? g.use[0][1].sets < 5 : g.use[0][1].sets > 2) && Math.max(0, ...g.use.map((u) => u[1].chAt || 0)) < D.parse(D.add(day, -14)).getTime()).sort((a, b) => (GT.ex(b.ex).h || 0) - (GT.ex(a.ex).h || 0) || a.use[0][1].sets - b.use[0][1].sets)[0]; if (!c) continue;
+      const n = c.use[0][1].sets, to = n + (more ? 1 : -1); out.push({ id: `rec-${more ? 'sets' : 'fewer'}-${c.key}`, kind: more ? 'sets' : 'fewer', pr: more ? 60 + (q.zone === 0 ? 8 : 0) : 58, ex: c.ex, lo: c.lo, hi: c.hi, use: c.use, to: `${n} \u2192 ${to} sets`, why: more ? `You average ${GT.fmt(q.v, 1)} hard sets a week for ${GT.MUSCLES[m].toLowerCase()}. Growth is better from about ${GT.fmt(q.z.optLow)}.` : `You average ${GT.fmt(q.v, 1)} hard sets a week for ${GT.MUSCLES[m].toLowerCase()}. Past about ${GT.fmt(q.z.high)}, studies find no measurable extra growth.`, set: { sets: to }, ref: 'pelland' });
+    }
+    out.forEach((r) => { r.auto = r.set.kg != null && Object.keys(r.set).length === 1 && r.use.every(([, i]) => { const p = GT.planKg(i); return !p.mine && p.kg === r.set.kg; }); });
+    let ns = 0; return out.filter((r) => (S.dismissed[r.id] || '') < day).sort((a, b) => b.pr - a.pr).filter((r) => r.kind !== 'sets' || ++ns <= 2).slice(0, 8); // extra sets come two at a time, so weekly volume grows slowly
+  });
+  /* writes a suggestion into every template that uses the exercise with that rep range; returns the way back */
+  GT.applyRec = function (r) {
+    const was = r.use.map(([, i]) => ({ ...i })); r.use.forEach(([, i]) => { if (r.set.sets) i.sets = r.set.sets; if (r.set.lo) { i.lo = r.set.lo; i.hi = r.set.hi; } if (r.set.kg != null) { i.kg = r.set.kg; i.kgAt = Date.now(); } i.chAt = Date.now(); }); GT.save('templates');
+    return () => { r.use.forEach(([, i], k) => { Object.keys(i).forEach((x) => delete i[x]); Object.assign(i, was[k]); }); GT.save('templates'); GT.refresh(); };
+  };
 
   /* ---------- Warm-up and plates ---------- */
   GT.warmups = function (kg, ex) {
@@ -403,13 +459,6 @@
     ].map((x) => { x.r = r(x.va, x.vb); x.ok = x.r != null && x.r >= x.lo && x.r <= x.hi; x.msg = x.r == null ? null : x.r < x.lo ? x.low : x.r > x.hi ? x.high : 'Balanced.'; return x; });
   });
 
-  /* ---------- Readiness from the daily check-in ---------- */
-  GT.readiness = function (day = D.key()) {
-    const c = S.checkins[day]; if (!c) return null;
-    const sl = clamp((c.sleep - 3) / 5, 0, 1) * 100, sc = (v, inv) => ((inv ? 6 - v : v) - 1) / 4 * 100;
-    return Math.round(0.35 * sl + 0.25 * sc(c.energy) + 0.25 * sc(c.sore, true) + 0.15 * sc(c.stress, true));
-  };
-
   /* ---------- Coach ---------- */
   GT.alternatives = function (id, n = 6, eqOther = false) {
     const e = GT.ex(id); if (!e.p.length) return [];
@@ -438,9 +487,9 @@
       else if (q.st === 'high') add(58, 'high' + m, 'warn', `${name} get more than they can use`, `${GT.fmt(q.v, 1)} hard sets a week. Past about ${GT.fmt(q.z.high)} sets, studies find no measurable extra growth. Move a few sets to a lagging muscle.`);
     }
     const pl = GT.activeLifts().map(GT.plateau).filter(Boolean);
-    const rd = []; for (let i = 0; i < 7; i++) { const r = GT.readiness(D.add(D.key(), -i)); if (r != null) rd.push(r); }
-    if (!GT.deloadOn() && (pl.length >= 3 || (pl.length >= 2 && rd.length >= 3 && mean(rd) < 50))) add(95, 'deload', 'bad', 'Time for a deload week', `${pl.length} lifts have stalled${rd.length >= 3 && mean(rd) < 50 ? ' and your readiness is low' : ''}. One week with half the sets and about 10% less weight lets fatigue drop.`, { deload: true, label: 'Start deload week' });
-    pl.slice(0, 3).forEach((p) => {
+    if (!GT.deloadOn() && pl.length >= 3) add(95, 'deload', 'bad', 'Time for a deload week', `${pl.length} lifts have stalled. One week with half the sets and about 10% less weight lets fatigue drop.`, { deload: true, label: 'Start deload week' });
+    const rx = GT.recs(); if (rx.length) add(76, 'recs', 'info', `${GT.pl(rx.length, 'suggested change')} for your templates`, `Weight, reps or sets for ${rx.slice(0, 3).map((r) => GT.ex(r.ex).n).join(', ')}${rx.length > 3 ? ` and ${rx.length - 3} more` : ''}, from your last sessions.`, { go: '#/changes', label: 'See them' });
+    pl.filter((p) => !rx.some((r) => r.ex === p.id)).slice(0, 3).forEach((p) => {
       const e = GT.ex(p.id), q = M[e.p[0]], sw = GT.swapFor(p.id), act = GT.activeLifts(), alt = sw ? sw.to : (GT.alternatives(p.id, 12).find((x) => !act.includes(x.id) && x.m === e.m) || GT.alternatives(p.id, 1)[0] || {}).id;
       if (q && q.zone < 2) add(74, 'pl' + p.id, 'warn', `${e.n} has stalled`, `No new best since ${D.show(p.since, { day: 'numeric', month: 'short' })}. Volume for ${GT.MUSCLES[e.p[0]].toLowerCase()} is low, so add 1-2 sets before you change anything else.`, { ex: p.id, label: 'See history' });
       else add(72, 'pl' + p.id, 'warn', `${e.n} has stalled`, `No new best since ${D.show(p.since, { day: 'numeric', month: 'short' })}. Try ${GT.ex(alt).n} for 6-8 weeks, or change the rep range.`, { ex: alt, label: 'See ' + GT.ex(alt).n });
@@ -509,10 +558,10 @@
   GT.report = (wk) => GT.memo('rep' + wk, () => {
     const end = D.add(wk, 6), pw = D.add(wk, -7), pe = D.add(wk, -1), ws = S.workouts.filter((w) => w.d >= wk && w.d <= end), pws = S.workouts.filter((w) => w.d >= pw && w.d <= pe);
     const vol = sum(ws, (w) => GT.stats(w).vol), pvol = sum(pws, (w) => GT.stats(w).vol), mb = GT.musBetween(wk, end), cardio = S.cardio.filter((c) => c.d >= wk && c.d <= end);
-    const days = [...Array(7)].map((_, i) => D.add(wk, i)), food = days.map((d) => GT.dayFood ? GT.dayFood(d) : null).filter((f) => f && f.kcal > 800), sleep = days.map((d) => S.checkins[d] && S.checkins[d].sleep).filter(Boolean);
+    const days = [...Array(7)].map((_, i) => D.add(wk, i)), food = days.map((d) => GT.dayFood ? GT.dayFood(d) : null).filter((f) => f && f.kcal > 800);
     const wt = S.weights.filter((x) => x.d >= wk && x.d <= end).map((x) => x.kg), pwt = S.weights.filter((x) => x.d >= pw && x.d <= pe).map((x) => x.kg);
     const low = GT.MAIN_MUSCLES.filter((m) => (mb.mus[m] || 0) < GT.zones(m, 'week').optLow), high = Object.keys(mb.mus).filter((m) => mb.mus[m] > GT.zones(m, 'week').high);
-    return { wk, end, n: ws.length, pn: pws.length, vol, pvol, mus: mb, prs: ws.flatMap(GT.workoutPRs), cardio, kcal: food.length ? mean(food.map((f) => f.kcal)) : null, protein: food.length ? mean(food.map((f) => f.p)) : null, foodDays: food.length, sleep: sleep.length ? mean(sleep) : null, wt: wt.length ? mean(wt) : null, dwt: wt.length && pwt.length ? mean(wt) - mean(pwt) : null, low, high, empty: !ws.length && !cardio.length && !food.length };
+    return { wk, end, n: ws.length, pn: pws.length, vol, pvol, mus: mb, prs: ws.flatMap(GT.workoutPRs), cardio, kcal: food.length ? mean(food.map((f) => f.kcal)) : null, protein: food.length ? mean(food.map((f) => f.p)) : null, foodDays: food.length, wt: wt.length ? mean(wt) : null, dwt: wt.length && pwt.length ? mean(wt) - mean(pwt) : null, low, high, empty: !ws.length && !cardio.length && !food.length };
   });
 
   /* ---------- Goals ---------- */

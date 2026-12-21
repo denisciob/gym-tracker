@@ -59,7 +59,7 @@ body[data-page="workout"] #app { padding-bottom: calc(150px + env(safe-area-inse
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px 18px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 680; text-align: center; }
-.btn:active { filter: brightness(.92); } .btn[disabled] { opacity: .45; }
+a.btn { text-decoration: none; } .btn:active { filter: brightness(.92); } .btn[disabled] { opacity: .45; }
 .btn.ghost { background: var(--sunk); color: var(--ink); } .btn.danger { background: var(--bad); color: var(--surface); } .btn.small { min-height: 40px; padding: 7px 13px; font-size: 14.5px; } .btn.wide { width: 100%; } .btn .ic { width: 20px; height: 20px; }
 .btns { display: flex; flex-wrap: wrap; gap: 8px; } .btns.eq > * { flex: 1; } .btns.two { display: grid; grid-template-columns: auto 1fr; } .btns.two > * { padding-left: 10px; padding-right: 10px; font-size: 15px; white-space: nowrap; }
 .link { color: var(--accent); font-weight: 620; min-height: 36px; font-size: 15px; }

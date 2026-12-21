@@ -61,11 +61,6 @@
   };
   GT.meter = (name, v, t, unit, color, over) => h('div.meter', h('div', h('span', name), h('span', `${fmt(v)} of ${fmt(t)} ${unit}`)), h('div.bar0', { style: { '--k': over && v > t ? 'var(--bad)' : color } }, h('i', { style: { width: GT.clamp(v / (t || 1), 0, 1) * 100 + '%' } })));
 
-  GT.checkinSheet = function (day = D.key()) {
-    const c = Object.assign({ sleep: 7.5, energy: 3, sore: 2, stress: 2 }, S.checkins[day]), out = h('output'), sl = h('input', { type: 'range', min: 3, max: 11, step: 0.5, value: c.sleep, 'aria-label': 'Hours of sleep', oninput: (e) => { c.sleep = +e.target.value; out.textContent = c.sleep + ' h'; } }); out.textContent = c.sleep + ' h';
-    GT.sheet('Morning check-in', [h('div.field', h('span', 'Sleep: ', out), sl), h('div.field', h('span', 'Energy'), GT.scale(c.energy, (v) => { c.energy = v; }, ['Empty', 'Full'])), h('div.field', h('span', 'Muscle soreness'), GT.scale(c.sore, (v) => { c.sore = v; }, ['None', 'Very sore'])), h('div.field', h('span', 'Stress'), GT.scale(c.stress, (v) => { c.stress = v; }, ['Calm', 'High']))],
-      { foot: (api) => btn('Save check-in', () => { S.checkins[day] = c; GT.save('checkins'); api.close(); const r = GT.readiness(day); GT.toast(`Readiness ${r} of 100. ${r < 40 ? 'Today\u2019s targets are lighter.' : 'Targets stay as planned.'}`, r < 40 ? '' : 'good'); GT.celebrate(GT.checkAch()); GT.refresh(); }, 'wide') });
-  };
   GT.addWater = (ml) => { const d = D.key(); S.water[d] = Math.max(0, (S.water[d] || 0) + ml); GT.save('water'); GT.refresh(); };
   GT.weightSheet = function () {
     const last = S.weights.length ? [...S.weights].sort((a, b) => a.d < b.d ? 1 : -1)[0] : null, i = GT.numIn(last && last.kg, { unit: 'kg' }); let day = D.key();
@@ -74,14 +69,13 @@
 
   /* ---------- Today ---------- */
   GT.page('today', function () {
-    const t = D.key(), dow = D.dow(t), plan = ((S.schedule || {})[dow] || []).map((id) => (S.templates || []).find((x) => x.id === id)).filter(Boolean), doneW = S.workouts.filter((w) => w.d === t), out = [], hr = new Date().getHours();
+    const t = D.key(), dow = D.dow(t), plan = ((S.schedule || {})[dow] || []).map((id) => (S.templates || []).find((x) => x.id === id)).filter(Boolean), doneW = S.workouts.filter((w) => w.d === t), out = [];
     out.push(GT.head(D.LONG[dow], { sub: D.show(t, { day: 'numeric', month: 'long' }) + (GT.dayStreak() > 1 ? `, ${GT.dayStreak()} days in a row` : ''), right: h('button.iconbtn', { onclick: () => GT.go('#/settings'), 'aria-label': 'Settings' }, icon('gear')) }));
     if (GT.updateReady) out.push(h('div.banner', h('span', 'A new version is ready.'), btn('Reload', () => GT.reloadApp(), 'small')));
     if (GT.demo) out.push(h('div.banner', h('span', 'You are looking at demo data.'), btn('Use my data', () => GT.setDemo(false), 'small')));
     else if (S.workouts.length >= 5 && D.diff(t, S.settings.backupAt || S.profile.since || t) >= 14) out.push(h('div.banner', h('span', 'Your last backup is more than two weeks old.'), btn('Back up', () => GT.go('#/settings'), 'small')));
 
     /* plan */
-    const rd = GT.readiness(t);
     if (!S.active) {
       if (doneW.length) { const st = doneW.map(GT.stats); out.push(mat('Done today', ...doneW.map((w, i) => row(w.n, `${GT.big(st[i].vol)} kg, ${GT.pl(st[i].sets, 'set')}${st[i].min ? `, ${st[i].min} min` : ''}`, null, () => GT.go('#/session/' + w.id), icon('check', 'up'))), plan.filter((p) => !doneW.some((w) => w.tpl === p.id)).map((p) => btn(`Start ${p.n}`, () => GT.startWorkout(p), 'ghost')))); }
       else if (plan.length) out.push(mat(null, h('div.plan-now', plan.map((p) => h('div', h('p.big', p.n), h('p.mutedt', p.items.slice(0, 4).map((i) => GT.ex(i.ex).n).join(', ') + (p.items.length > 4 ? ` and ${p.items.length - 4} more` : '')), h('div', { style: { 'margin-top': '12px' } }, btn('Start workout', () => GT.startWorkout(p), 'wide')))), GT.deloadOn() ? h('p.mutedt', `Deload week until ${D.show(S.settings.deload, { weekday: 'long' })}.`) : null)));
@@ -95,8 +89,8 @@
         h('p.pgc-sub', `Estimated 1RM, last 12 weeks.${big && pg.prs ? ` ${GT.pl(pg.prs, 'PR')} this month.` : ''}`), chips.length ? h('div.pgc-chips', chips) : null, info));
     }
 
-    /* readiness */
-    out.push(mat(null, rd == null ? row('Morning check-in', hr < 14 ? 'Four taps. Adjusts today\u2019s targets' : 'Sleep, energy, soreness, stress', null, () => GT.checkinSheet(), icon('moon')) : row(`Readiness ${rd} of 100`, rd < 40 ? 'Take it easier: lighter targets, 2-3 reps in reserve' : rd < 60 ? 'Normal session, do not chase records' : 'Good day to push', null, () => GT.checkinSheet(), icon('moon'))));
+    /* suggested changes to weight, reps and sets */
+    const recs = GT.recs(); if (recs.length) out.push(mat(null, GT.recsRow(recs)));
 
     /* level */
     out.push(mat(null, GT.levelStrip()));
@@ -117,5 +111,17 @@
     if (S.goals.length) out.push(mat(['Goals', GT.link('All goals', () => GT.go('#/goals'))], h('div.rows', S.goals.slice(0, 3).map(GT.goalRow))));
     return h('div.page', out);
   });
+  /* ---------- Suggested changes ---------- */
+  const KIND = { up: ['More weight', 'good'], down: ['Less weight', 'warn'], reps: ['More reps', 'good'], more: ['Longer', 'good'], sets: ['More sets', 'info'], fewer: ['Fewer sets', 'warn'], range: ['New rep range', 'info'] };
+  GT.recsRow = (l) => row(`${GT.pl(l.length, 'suggested change')}`, 'From your last sessions', null, () => GT.go('#/changes'), icon('target'));
+  GT.recCard = function (r, k, all) { // the study link is left out where several cards share one list
+    const n = [...new Set(r.use.map(([t]) => t.n))].join(', '), hide = () => { S.dismissed[r.id] = D.add(D.key(), 14); GT.save('dismissed'); GT.refresh(); };
+    return h('div.tip', h('h3', h('span.tag.' + KIND[r.kind][1], KIND[r.kind][0])), h('h3', GT.ex(r.ex).n), h('p', h('b', r.to)), h('p', r.why), h('p.mutedt', r.auto ? 'Already set for your next workout.' : `Changes ${n}.`), r.ref && !(all && all.length > 1) ? GT.ref(r.ref) : null,
+      h('div.btns', r.auto ? null : btn('Apply', () => { const back = GT.applyRec(r); GT.toast(`${GT.ex(r.ex).n}: changed.`, 'good', { label: 'Undo', f: back }); GT.refresh(); }, 'small'), GT.link('Hide for 2 weeks', hide)));
+  };
+  /* the ones that need a yes as cards, the weights the app already moved as short rows */
+  const autoRows = (l) => h('div.rows', l.map((r) => row(GT.ex(r.ex).n, r.why, r.to, () => GT.go('#/exercise/' + encodeURIComponent(r.ex)))));
+  GT.recsNext = (l) => { const a = l.filter((r) => r.auto), b = l.filter((r) => !r.auto); return [b.length ? h('div', b.slice(0, 2).map(GT.recCard)) : null, a.length ? autoRows(a) : null]; };
+  GT.page('changes', { tab: 'train' }, () => { const l = GT.recs(), a = l.filter((r) => r.auto), b = l.filter((r) => !r.auto), refs = [...new Set(l.map((r) => r.ref).filter(Boolean))]; return h('div.page', GT.head('Suggestions', { back: '#/train', sub: 'From your last sessions' }), b.length ? mat('Your call', h('div', b.map((r) => GT.recCard(r, 0, [1, 2])))) : null, a.length ? mat('Already set for next time', autoRows(a)) : null, refs.length ? mat('Based on', h('div', refs.map((x) => h('p', GT.ref(x))))) : null, l.length ? null : mat(null, h('p.empty', 'Nothing to change right now. After two sessions of an exercise with the same rep range, suggestions show up here.')), h('p.mutedt', { style: { padding: '0 20px 8px' } }, 'One suggestion per exercise, for the exercises in your templates. They are rules of thumb from your own numbers, so skip one that does not fit how you felt.')); });
   GT.page('coach', { tab: 'progress' }, () => { const tips = GT.coach(); return h('div.page', GT.head('Coach', { back: '#/today', sub: 'Built from your last 4 weeks' }), mat(null, tips.length ? h('div', tips.map((x) => GT.tipCard(x))) : h('p.empty', S.workouts.length ? 'Nothing to fix right now. Keep going.' : 'Finish a few workouts and advice shows up here.')), mat(null, row('How the advice works', 'Studies, formulas and our own conventions', null, () => GT.go('#/science'), icon('book')))); });
 })();

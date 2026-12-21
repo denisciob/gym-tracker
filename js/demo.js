@@ -1,4 +1,4 @@
-/* Made-up data for the demo mode: 20 weeks of training, food and check-ins. Lives in its own database. */
+/* Made-up data for the demo mode: 20 weeks of training, and food. Lives in its own database. */
 window.GT.makeDemo = function () {
   const GT = window.GT, { S, D } = GT, t = D.key(); let seed = 7; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647, r = (a, b) => a + R() * (b - a);
   S.profile = { goal: 'muscle', sex: 'm', birth: D.add(t, -Math.round(24.4 * 365.25)), cm: 180, kg: 78, act: 1.55, exp: 'some', since: D.add(t, -140) };
@@ -16,7 +16,6 @@ window.GT.makeDemo = function () {
     if (dow === 6 && R() > 0.15) { const p = 6.1 - wk * 0.035 + r(-0.12, 0.12); S.cardio.push({ id: 'r' + k, d: day, type: 'run', km: wk % 4 === 3 ? 5 : 6, min: +((wk % 4 === 3 ? p - 0.75 : p) * (wk % 4 === 3 ? 5 : 6)).toFixed(2) }); }
     if (dow === 1 && R() > 0.4) S.cardio.push({ id: 's' + k, d: day, type: 'incline', kmh: 5, incline: 12, min: 20 }); if (dow === 5 && R() > 0.5) S.cardio.push({ id: 'b' + k, d: day, type: 'bike', min: 20, watts: Math.round(150 + wk * 2) });
     if (R() > 0.35) S.weights.push({ d: day, kg: +(78 + k * 0.016 + r(-0.6, 0.6)).toFixed(1) });
-    if (R() > 0.3) S.checkins[day] = { sleep: Math.round(r(5.5, 8.5) * 2) / 2, energy: Math.round(r(2, 5)), sore: Math.round(r(1, 4)), stress: Math.round(r(1, 4)) };
   }
   const f = (n) => GT.strip(GT.foodDb().find((x) => x.n === n)), M = [[['Egg, whole, boiled', 150], ['Wholemeal bread', 64], ['Telemea cheese (cow)', 40], ['Tomato', 120]], [['Chicken breast, grilled', 160], ['White rice, cooked', 220], ['Cabbage salad with oil', 150]], [['Cow cheese, low fat', 200], ['Potatoes, boiled', 250], ['Olive oil', 10]], [['Banana', 118], ['Whey protein powder', 30], ['Walnuts', 25]]];
   for (let i = 34; i >= 0; i--) { const d = D.add(t, -i); S.meals[d] = M.flatMap((m, k) => i === 0 && k > 1 ? [] : m.filter(() => R() > 0.07).map(([n, g]) => ({ id: GT.uid(), meal: k, food: f(n), g: Math.round(g * r(0.85, 1.3)) }))); S.water[d] = i ? Math.round(r(1500, 3300) / 250) * 250 : 1000; S.suppLog[d] = R() > 0.12 && i ? ['creatine', 'vitd'] : i ? ['vitd'] : []; }

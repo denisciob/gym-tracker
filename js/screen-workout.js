@@ -5,9 +5,9 @@
 
   /* ---------- Start ---------- */
   const blankSets = function (it, tpl) { // fills weights from the template, or from the next target
-    const ready = GT.readiness(), pk = tpl ? GT.planKg(tpl) : null; let tg = GT.nextTarget(it.ex, it.lo, it.hi, it.plan, ready), n = it.plan;
-    if (pk && pk.mine && !(tg && tg.kg === pk.kg)) { const light = GT.deloadOn() || (ready != null && ready < 30), kg = light ? GT.round(pk.kg * 0.9, GT.step(GT.ex(it.ex))) : pk.kg; tg = { kg, reps: it.lo, why: light ? `Your template says ${GT.kg(pk.kg)} kg. About 10% lighter ${GT.deloadOn() ? 'in a deload week' : 'because readiness is very low'}.` : '', down: light }; }
-    if (GT.deloadOn()) n = Math.max(1, Math.ceil(n / 2)); else if (ready != null && ready < 30) n = Math.max(1, n - 1);
+    const pk = tpl ? GT.planKg(tpl) : null; let tg = GT.nextTarget(it.ex, it.lo, it.hi, it.plan), n = it.plan;
+    if (pk && pk.mine && !(tg && tg.kg === pk.kg)) { const light = GT.deloadOn(), kg = light ? GT.round(pk.kg * 0.9, GT.step(GT.ex(it.ex))) : pk.kg; tg = { kg, reps: it.lo, why: light ? `Your template says ${GT.kg(pk.kg)} kg. About 10% lighter in a deload week.` : '', down: light }; }
+    if (GT.deloadOn()) n = Math.max(1, Math.ceil(n / 2));
     it.tg = tg ? { kg: tg.kg, reps: tg.reps, why: tg.why, dir: tg.up ? 1 : tg.down ? -1 : 0 } : null; it.sets = [...Array(n)].map(() => ({ t: 'N', kg: tg ? tg.kg : null, reps: null, rir: null, done: false }));
   };
   const mkItem = (ex, sets = 3, lo, hi, g, tpl) => { const e = GT.ex(ex), it = { ex, plan: sets, lo: lo || (e.t === 'time' ? 30 : e.t === 'dist' ? 20 : e.m === 'c' ? 8 : 10), hi: hi || (e.t === 'time' ? 60 : e.t === 'dist' ? 40 : e.m === 'c' ? 12 : 15), g: g || null, sets: [] }; blankSets(it, tpl); return it; };
@@ -189,6 +189,7 @@
     const tail = [prs.length ? mat('Records', h('div.rows', prs.map((p) => row(GT.ex(p.ex).n, { weight: 'Heaviest weight', '1RM': 'Estimated 1RM', reps: 'Most reps at this weight', longest: 'Longest set' }[p.k], p.k === '1RM' ? fmt(p.e, 1) + ' kg' : `${p.s.kg ? GT.kg(p.s.kg) + ' × ' : ''}${p.s.reps}`, null, icon('cup', 'up'))))) : null,
       d.rows.length ? mat('Sets per muscle', h('div', d.rows.filter((r) => r.v >= 0.5).map((r) => h('div.mrow', h('b', GT.MUSCLES[r.m]), GT.zoneBar(r.p), h('span', GT.pl(r.v, 'set'))))), h('p.mutedt', 'Helping muscles count as half a set.')) : null,
       mat('Exercises', h('div.rows', w.items.map((i) => { const e = GT.ex(i.ex); return row(e.n, i.sets.map((s) => `${s.t !== 'N' ? s.t + ' ' : ''}${s.kg ? GT.kg(s.kg) + ' × ' : ''}${s.reps}${e.t === 'time' ? ' s' : e.t === 'dist' ? ' m' : ''}${s.rir != null ? ` (${s.rir})` : ''}`).join(',  ') + (i.note ? `. ${i.note}` : ''), null, () => GT.go('#/exercise/' + encodeURIComponent(i.ex)), GT.exPic(e)); })))];
+    const rx = fresh ? GT.recs().filter((r) => w.items.some((i) => i.ex === r.ex)) : []; if (rx.length) tail.unshift(mat(['For next time', rx.filter((r) => !r.auto).length > 2 ? GT.link(`All ${rx.length}`, () => GT.go('#/changes')) : null], ...GT.recsNext(rx)));
     const why = h('p.mutedt', 'Kilograms are reps × sets × weight. The needle follows hard sets per muscle, because that is what studies link to growth. ', GT.link('Why?', () => GT.go('#/science')));
     if (fresh) return h('div.page', h('section.done-hero', h('span.done-tick', icon('check')), h('h1', 'Workout done'), h('p', `${w.n}, ${D.show(w.d, { weekday: 'long', day: 'numeric', month: 'long' })}`), h('div.done-vol', GT.countUp(h('b'), st.vol), h('span', 'kg')), diff != null ? h('p', h('b', dt), vs) : null,
       h('div.done-stats', h('div', GT.countUp(h('b'), st.sets), h('span', 'sets')), h('div', h('b', min), h('span', 'duration')), h('div', GT.countUp(h('b'), prs.length), h('span', prs.length === 1 ? 'record' : 'records'))), h('div.btns.eq', btn('Share', () => GT.shareWorkout(w), 'glass', 'share'), btn('Done', () => { GT.fresh = null; GT.go('#/today'); }, 'white'))), mat(null, dial, why), ...tail);

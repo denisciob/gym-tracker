@@ -137,6 +137,8 @@
     bazvalle: ['Baz-Valle et al. 2022. Training volumes and hypertrophy, systematic review', 'https://pubmed.ncbi.nlm.nih.gov/35291645'],
     schoen17: ['Schoenfeld, Ogborn & Krieger 2017. Weekly volume dose-response', 'https://pubmed.ncbi.nlm.nih.gov/?term=Schoenfeld+Ogborn+Krieger+2017+dose-response+weekly+resistance+training+volume'],
     robinson: ['Robinson et al. 2024. Proximity to failure, meta-regressions', 'https://doi.org/10.1007/s40279-024-02069-2'],
+    acsm: ['ACSM 2009. Progression models in resistance training', 'https://pubmed.ncbi.nlm.nih.gov/19204579/'],
+    plotkin: ['Plotkin et al. 2022. More load or more reps, 8-week trial', 'https://peerj.com/articles/14142'],
     refalo: ['Refalo et al. 2024. Failure vs 1-2 reps in reserve', 'https://pubmed.ncbi.nlm.nih.gov/38393985/'],
     singer: ['Singer et al. 2024. Rest between sets and hypertrophy', 'https://pubmed.ncbi.nlm.nih.gov/39205815/'],
     maeo21: ['Maeo et al. 2021. Seated vs prone leg curl', 'https://pubmed.ncbi.nlm.nih.gov/33009197/'],
