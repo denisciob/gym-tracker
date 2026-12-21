@@ -38,7 +38,7 @@
     if (GT.demo && !S.profile) { await GT.script('js/demo.js'); GT.makeDemo(); await GT.flush(); }
     document.body.append(GT.nav());
     addEventListener('hashchange', () => { GT.closeSheets(); GT.render(); });
-    GT.render(); GT.calStart();
+    GT.render(); GT.notifyStart();
     let day = GT.D.key(); // refresh "today" when the app wakes up on a new day
     document.addEventListener('visibilitychange', () => { if (!document.hidden && GT.D.key() !== day) { day = GT.D.key(); GT.rev++; if (!location.hash.startsWith('#/workout')) GT.render(); } });
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) updates();
