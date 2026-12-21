@@ -181,21 +181,20 @@
     return out;
   };
   /* The most impressive lifts of a workout: best set rated against the strength standards of the average lifter
-     (the same scores as your level, adjusted for body weight, sex and age). A record shows how much it beat the old best. */
+     (the same scores as your level, adjusted for body weight, sex and age). A PR shows how much its estimated 1RM beat the best one before. */
   GT.bestLifts = function (w, n = 3) {
     const bw = w.bw || GT.bwAt(w.d), prs = GT.workoutPRs(w), by = {};
     for (const it of w.items) {
       const e = GT.ex(it.ex), sets = GT.done(it).filter((s) => s.t !== 'W' && s.t !== 'D'); if (!sets.length) continue;
       const std = GT.stdFor(it.ex, bw), sc = (s) => GT.orm(e, s, bw), top = sets.reduce((a, s) => sc(s) > sc(a) ? s : a), score = std && sc(top) ? GT.xScore(sc(top) / std) : null;
-      const mine = prs.filter((p) => p.ex === it.ex), kind = ['weight', '1RM', 'reps', 'longest'].find((k) => mine.some((p) => p.k === k));
-      let s = top, gain = null;
-      if (kind) {
-        s = mine.filter((p) => p.k === kind).sort((a, b) => b.e - a.e)[0].s;
-        const before = GT.hist(it.ex).filter((h) => h.w !== w.id && (h.d < w.d || (h.d === w.d && h.w < w.id))), all = before.flatMap((h) => h.sets), kg = s.kg || 0, mx = (a) => Math.max(...a, 0);
-        const old = kind === 'weight' ? mx(all.map((q) => q.kg || 0)) : kind === '1RM' ? mx(before.map((h) => h.best)) : kind === 'reps' ? mx(all.filter((q) => e.as ? (q.kg || 0) <= kg : (q.kg || 0) >= kg).map((q) => q.reps)) : mx(all.map((q) => q.reps));
-        const now = kind === 'weight' ? kg : kind === '1RM' ? sc(s) : s.reps; if (old > 0) gain = Math.max(1, Math.round((now / old - 1) * 100));
+      const mine = prs.filter((p) => p.ex === it.ex); let s = top, gain = null;
+      if (mine.length) { // any record counts as a PR; the percent is how much the estimated 1RM beat your best one before
+        s = mine.slice().sort((a, b) => b.e - a.e)[0].s;
+        const before = GT.hist(it.ex).filter((h) => h.w !== w.id && (h.d < w.d || (h.d === w.d && h.w < w.id))), mx = (a) => Math.max(...a, 0), all = before.flatMap((h) => h.sets), kg = s.kg || 0;
+        const now = sc(s), old = now ? mx(before.map((h) => h.best)) : mx((e.t ? all : all.filter((q) => e.as ? (q.kg || 0) <= kg : (q.kg || 0) >= kg)).map((q) => q.reps)); // no 1RM for timed or light body-weight moves: reps or seconds
+        const v = now || s.reps; if (old > 0 && v > old) gain = Math.max(1, Math.round((v / old - 1) * 100));
       }
-      const q = { ex: it.ex, e, s, score, pr: kind || null, gain }; if (!by[it.ex] || (q.score || 0) > (by[it.ex].score || 0)) by[it.ex] = q;
+      const q = { ex: it.ex, e, s, score, pr: mine.length > 0, gain }; if (!by[it.ex] || (q.score || 0) > (by[it.ex].score || 0)) by[it.ex] = q;
     }
     const all = Object.values(by), rated = all.filter((q) => q.score != null).sort((a, b) => b.score - a.score);
     return rated.concat(all.filter((q) => q.score == null && q.pr)).slice(0, n); // lifts without a standard only make it with a record
