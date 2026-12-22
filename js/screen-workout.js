@@ -65,16 +65,19 @@
     const bw = w.bw || GT.bwAt(w.d), dialBox = h('div.wdial'), blocks = h('div.pager'), strip = h('div.wstrip'), foot = h('div.wfoot'); let pos = 0;
     const drawDial = () => { const d = GT.sessionDial(w); GT.put(dialBox, GT.gauge(d.any ? d.pos : null, { small: true, from: pos, label: d.any ? GT.ZONE[d.zone] : 'No', value: fmt(d.s.vol), unit: 'kg' }), h('div', h('strong', fmt(d.s.vol) + ' kg'), h('span.mutedt', d.any ? `${GT.pl(Math.round(d.s.hard * 2) / 2, 'hard set')}, ` : 'Tick a set to start'), d.any ? h('b', { style: { color: GT.ZONE_CSS[d.zone] } }, GT.ZONE[d.zone].toLowerCase() + ' volume') : null)); pos = d.any ? d.pos : 0; };
 
-    /* One exercise per screen. Move with the buttons only, no swiping; the height follows the exercise you are on. */
-    let cur = w.cur || 0; const openSets = (it) => it.sets.filter((q) => !q.done && q.t !== 'W').length, ro = window.ResizeObserver && new ResizeObserver(() => fit());
-    const fit = () => { const el = blocks.children[cur]; if (el && el.offsetHeight) blocks.style.height = el.offsetHeight + 'px'; };
+    /* One exercise per screen, moved with the buttons only. The others are not displayed at all: a sideways scroll could stop
+       halfway on iPhones when the height changed under it, and then the wrong exercise stayed on screen. */
+    let cur = w.cur || 0; const openSets = (it) => it.sets.filter((q) => !q.done && q.t !== 'W').length;
     const settle = () => {
-      const n = w.items.length, it = w.items[cur], nx = w.items[cur + 1]; w.cur = cur; fit(); strip.hidden = !n; if (!n) return GT.put(foot, h('p.empty', 'Nothing here yet.'), btn('Add exercise', add, 'wide', 'plus'));
+      const n = w.items.length, it = w.items[cur], nx = w.items[cur + 1]; w.cur = cur; strip.hidden = !n; if (!n) return GT.put(foot, h('p.empty', 'Nothing here yet.'), btn('Add exercise', add, 'wide', 'plus'));
       GT.put(strip, h('div.wbars', w.items.map((x, i) => h('button' + (i === cur ? '.cur' : '') + (openSets(x) ? x.sets.some((q) => q.done) ? '.part' : '' : '.full'), { type: 'button', 'aria-label': `${GT.ex(x.ex).n}, ${i + 1} of ${n}`, 'aria-current': i === cur ? 'true' : null, onclick: () => moveTo(i) }, h('i')))), h('button.link', { type: 'button', onclick: listSheet }, `${cur + 1} of ${n}`));
       const ready = !openSets(it), go = nx ? btn(nx.g && nx.g === it.g ? 'Superset: ' : 'Next: ', () => moveTo(cur + 1), ready ? '' : 'ghost') : btn(w.edit ? 'Save changes' : 'Finish workout', finish, ready && !w.items.some(openSets) ? '' : 'ghost'); if (nx) go.append(h('span.cut', GT.ex(nx.ex).n), icon('next'));
       GT.put(foot, cur ? h('button.btn.ghost.sq', { type: 'button', 'aria-label': 'Previous exercise', onclick: () => show(cur - 1) }, icon('back')) : null, go, nx ? null : btn('Add exercise', add, 'ghost wide', 'plus'));
     };
-    const show = (k, smooth = true) => { cur = GT.clamp(k, 0, Math.max(0, w.items.length - 1)); blocks.scrollTo({ left: cur * blocks.clientWidth, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' }); settle(); sv(); if (smooth && window.scrollY > 120) window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    const show = (k, move = true) => {
+      const from = cur; cur = GT.clamp(k, 0, Math.max(0, w.items.length - 1)); [...blocks.children].forEach((x, i) => { x.classList.remove('fwd', 'bwd'); x.classList.toggle('here', i === cur); if (move && i === cur && i !== from) x.classList.add(i > from ? 'fwd' : 'bwd'); });
+      settle(); sv(); if (move && window.scrollY > 120) window.scrollTo(0, 0);
+    };
     const moveTo = async (k) => { // moving on with sets left asks first, unless the next one is in the same superset
       const it = w.items[cur], n = it ? openSets(it) : 0; if (k > cur && n && !w.edit && !(it.g && w.items.slice(cur + 1, k + 1).every((x) => x.g === it.g)) && !(await GT.ask(`Skip ${GT.pl(n, 'set')}?`, `You still have ${GT.pl(n, 'set')} of ${GT.ex(it.ex).n}. You can come back to ${n > 1 ? 'them' : 'it'} later.`, 'Skip', false, 'Stay'))) return; show(k);
     };
@@ -88,7 +91,7 @@
 
     function block(it, k) {
       const e = GT.ex(it.ex), hs = GT.hist(it.ex).filter((x) => x.w !== w.id), prev = hs.length ? hs[hs.length - 1] : null, pw = prev ? prev.sets.filter((s) => s.t !== 'W') : [], uR = e.t === 'time' ? 'sec' : e.t === 'dist' ? 'm' : e.u ? 'reps/side' : 'reps', rir = S.settings.rir && !e.t;
-      const el = h('section.exb' + (it.g ? '.ss' : '') + (firstInGroup(k) ? '' : '.linked')), re = () => { const n = block(it, k); if (ro) { ro.unobserve(el); ro.observe(n); } el.replaceWith(n); drawDial(); settle(); sv(); };
+      const el = h('section.exb' + (it.g ? '.ss' : '') + (firstInGroup(k) ? '' : '.linked')), re = () => { const n = block(it, k); n.classList.toggle('here', el.classList.contains('here')); el.replaceWith(n); drawDial(); settle(); sv(); };
       const body = h('tbody'); let wn = 0;
       it.sets.forEach((s, i) => {
         if (s.t !== 'W') wn++; const pv = s.t === 'W' ? null : pw[wn - 1], tr = h('tr' + (s.done ? '.done' : '')), tgR = it.tg ? it.tg.reps : it.lo;
@@ -125,7 +128,7 @@
       k < w.items.length - 1 ? { label: it.g && w.items[k + 1].g === it.g ? 'Unlink superset' : 'Superset with the next exercise', icon: 'link', f: () => { const n = w.items[k + 1]; if (it.g && n.g === it.g) { const g = it.g; w.items.forEach((x) => { if (x.g === g) x.g = null; }); } else { const g = it.g || n.g || ['A', 'B', 'C', 'D', 'E', 'F'].find((x) => !w.items.some((y) => y.g === x)) || 'G'; it.g = g; n.g = g; } sv(); drawAll(); } } : null,
       k ? { label: 'Do it earlier', icon: 'up', f: () => { w.items.splice(k - 1, 0, w.items.splice(k, 1)[0]); cur = k - 1; drawAll(); } } : null, k < w.items.length - 1 ? { label: 'Do it later', icon: 'down', f: () => { w.items.splice(k + 1, 0, w.items.splice(k, 1)[0]); cur = k + 1; drawAll(); } } : null,
       { label: 'Remove', icon: 'trash', danger: 1, f: async () => { if (it.sets.some((s) => s.done) && !(await GT.ask('Remove this exercise?', 'Its finished sets are removed too.', 'Remove', true))) return; w.items.splice(w.items.indexOf(it), 1); sv(); drawAll(); } }]); };
-    const drawAll = () => { cur = GT.clamp(cur, 0, Math.max(0, w.items.length - 1)); if (ro) ro.disconnect(); GT.put(blocks, ...w.items.map(block)); blocks.hidden = !w.items.length; if (ro) [...blocks.children].forEach((x) => ro.observe(x)); drawDial(); sv(); const at = () => show(cur, false); if (blocks.isConnected) at(); else { settle(); requestAnimationFrame(at); } };
+    const drawAll = () => { cur = GT.clamp(cur, 0, Math.max(0, w.items.length - 1)); GT.put(blocks, ...w.items.map(block)); blocks.hidden = !w.items.length; drawDial(); show(cur, false); };
 
     const finish = async function () {
       const open = GT.sum(w.items, (i) => i.sets.filter((s) => !s.done && s.t !== 'W').length), any = w.items.some((i) => GT.done(i).length); if (!any) { if (await GT.ask('No sets ticked yet', 'Discard this workout?', 'Discard', true)) { S.active = null; sv(); GT.go('#/train'); } return; }

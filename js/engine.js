@@ -580,14 +580,18 @@
 
   /* ---------- Goals ---------- */
   GT.goalNow = function (g) {
-    if (g.type === 'lift') { const b = GT.lifts ? GT.hist(g.ex) : []; const m = S.records.filter((r) => r.type === 'lift' && r.ex === g.ex).map((r) => ({ d: r.d, best: GT.e1rm(GT.liftLoad(GT.ex(g.ex), r, GT.bwAt(r.d)), r.reps) })); const ex = GT.ex(g.ex), sub = ex.bw ? ex.bw * GT.bwAt(D.key()) : 0; const pts = b.filter((h) => h.best).map((h) => [h.d, h.best - sub]).concat(m.map((x) => [x.d, x.best - sub])).sort((a, c) => a[0] < c[0] ? -1 : 1); return { pts, now: pts.length ? Math.max(...pts.map((p) => p[1])) : null, unit: 'kg', up: true }; }
+    if (g.type === 'lift') { // the weight really lifted for a rep, never an estimated 1RM; added weight for body-weight moves, assistance (less is better) on assisted machines
+      const ex = GT.ex(g.ex), up = !ex.as, best = (a) => up ? Math.max(...a) : Math.min(...a), all = GT.hist(g.ex).map((x) => [x.d, best(x.sets.map((s) => s.kg || 0))]).concat(S.records.filter((r) => r.type === 'lift' && r.ex === g.ex).map((r) => [r.d, r.kg || 0]));
+      const pts = all.filter((p) => p[1] || ex.bw).sort((a, c) => a[0] < c[0] ? -1 : 1), was = pts.filter((p) => g.at && p[0] <= g.at).map((p) => p[1]);
+      return { pts, now: pts.length ? best(pts.map((p) => p[1])) : null, unit: 'kg', up, from: g.real ? g.from : was.length ? best(was) : up ? 0 : pts.length ? pts[0][1] : 0 }; // goals made before v23 stored an estimate as their start
+    }
     if (g.type === 'weight') { const pts = GT.smoothW().map((p) => [p.d, p.avg]); return { pts, now: pts.length ? pts[pts.length - 1][1] : null, unit: 'kg', up: g.target > g.from }; }
     if (g.type === 'run') { const pts = S.cardio.filter((c) => ['run', 'treadmill'].includes(c.type) && c.km >= g.km * 0.98 && c.km <= g.km * 1.15 && c.min).map((c) => [c.d, c.min / c.km * g.km]).sort((a, c) => a[0] < c[0] ? -1 : 1); return { pts, now: pts.length ? Math.min(...pts.map((p) => p[1])) : null, unit: 'min', up: false }; }
     if (g.type === 'measure') { const pts = S.measures.filter((m) => m[g.key]).map((m) => [m.d, m[g.key]]).sort((a, c) => a[0] < c[0] ? -1 : 1); return { pts, now: pts.length ? pts[pts.length - 1][1] : null, unit: 'cm', up: g.target > g.from }; }
     return { pts: [], now: null };
   };
   GT.goalInfo = function (g) {
-    const q = GT.goalNow(g), from = g.from, now = q.now; if (now == null) return { ...q, pct: 0, msg: 'Log some data to see progress.' };
+    const q = { from: g.from, ...GT.goalNow(g) }, from = q.from, now = q.now; if (now == null) return { ...q, pct: 0, msg: 'Log some data to see progress.' };
     const pct = clamp((now - from) / ((g.target - from) || 1), 0, 1), hit = q.up ? now >= g.target : now <= g.target;
     if (hit) return { ...q, pct: 1, hit: true, msg: 'Reached.' };
     const rec = q.pts.filter((p) => p[0] >= D.add(D.key(), -90)), sl = rec.length >= 3 ? GT.slope(rec.map((p) => [D.diff(p[0], rec[0][0]), p[1]])) : 0, left = D.diff(g.by, D.key());
@@ -627,7 +631,7 @@
   /* stores newly unlocked ones, returns them */
   GT.checkAch = function () {
     const st = GT.dayStreak(); let ch = false; if (st > (S.ach.maxStreak || 0)) { S.ach.maxStreak = st; ch = true; }
-    const defs = GT.achDefs(); if (!S.ach.real) { defs.forEach((x) => { if (REAL.test(x.id) && S.ach[x.id] && x.f() < 1) delete S.ach[x.id]; }); S.ach.real = 1; ch = true; } // before v22 these were given for an estimated 1RM
+    const defs = GT.achDefs(); if (S.ach.real !== 2) { defs.forEach((x) => { if ((REAL.test(x.id) || (x.id === 'g1' && S.goals.some((g) => g.type === 'lift'))) && S.ach[x.id] && x.f() < 1) delete S.ach[x.id]; }); S.ach.real = 2; ch = true; } // before v22 and v23 these were given for an estimated 1RM
     const fresh = defs.filter((x) => !S.ach[x.id] && x.f() >= 1); fresh.forEach((x) => { S.ach[x.id] = D.key(); });
     if (fresh.length || ch) GT.save('ach'); return fresh;
   };
