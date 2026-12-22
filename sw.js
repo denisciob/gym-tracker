@@ -1,5 +1,5 @@
 /* Offline support. Raise VERSION whenever any file of the app changes, so phones fetch the new one. */
-const VERSION = 'v23';
+const VERSION = 'v24';
 const APP = 'gt-app-' + VERSION, PHOTOS = 'gt-photos', STATE = 'gt-state';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'fonts/archivo.woff', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'js/data/exercises.js', 'js/data/exercise-text.js', 'js/data/foods.js', 'js/data/reference.js', 'js/data/supplements.js', 'js/data/programs.js',
@@ -20,6 +20,10 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || u.origin !== location.origin) return; // food search goes straight to the internet
   if (u.pathname.includes('/img/ex/')) { // exercise photos: kept after the first view
     e.respondWith(caches.open(PHOTOS).then(async (c) => { const hit = await c.match(e.request, { ignoreSearch: true }); if (hit) return hit; const r = await fetch(e.request); if (r.ok) c.put(e.request, r.clone()); return r; }));
+    return;
+  }
+  if (u.pathname.includes('/designs/')) { // trial copies in other designs: newest first, the saved one without internet
+    e.respondWith(caches.open('gt-designs').then(async (c) => { try { const r = await fetch(e.request); if (r.ok) c.put(e.request, r.clone()); return r; } catch (x) { return (await c.match(e.request, { ignoreSearch: true })) || Response.error(); } }));
     return;
   }
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request).catch(() => e.request.mode === 'navigate' ? caches.match('index.html') : Response.error())));

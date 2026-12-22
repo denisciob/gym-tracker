@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<base href="../../">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gym Tracker, Anatomie</title>
+<meta name="description" content="Workouts, volume, food and supplements in one place. Works offline, keeps your data on your phone.">
+<meta name="theme-color" content="#e6ebf0">
+<link rel="manifest" href="designs/anatomie/manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png?v=12" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gym Anatomie">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('gt-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch (e) {}</script>
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="designs/shared.css">
+<link rel="stylesheet" href="designs/anatomie/design.css">
+</head>
+<body>
+<main id="app"></main>
+<noscript>Gym Tracker needs JavaScript.</noscript>
+<!-- data -->
+<script src="js/data/exercises.js" defer></script>
+<script src="js/data/foods.js" defer></script>
+<script src="js/data/reference.js" defer></script>
+<script src="js/data/supplements.js" defer></script>
+<script src="js/data/programs.js" defer></script>
+<!-- logic -->
+<script src="js/core.js" defer></script>
+<script src="js/engine.js" defer></script>
+<script src="js/nutrition.js" defer></script>
+<!-- interface -->
+<script src="js/charts.js" defer></script>
+<script src="js/ui.js" defer></script>
+<script src="designs/shared.js" defer></script>
+<script src="js/screen-today.js" defer></script>
+<script src="js/screen-train.js" defer></script>
+<script src="js/screen-workout.js" defer></script>
+<script src="js/screen-progress.js" defer></script>
+<script src="js/screen-fuel.js" defer></script>
+<script src="js/screen-me.js" defer></script>
+<script src="js/notify.js" defer></script>
+<script src="designs/anatomie/design.js" defer></script>
+<script src="js/app.js" defer></script>
+</body>
+</html>

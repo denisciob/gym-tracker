@@ -9,6 +9,7 @@
 | Generic foods | [USDA FoodData Central, SR Legacy](https://fdc.nal.usda.gov/), through [nutristats](https://github.com/JKWY01/nutristats) | Public domain (CC0) |
 | Shop products, fetched live | [Open Food Facts](https://world.openfoodfacts.org/) | Open Database License (ODbL) |
 | Barcode reader | [html5-qrcode](https://github.com/mebjas/html5-qrcode) 2.3 | Apache 2.0, see `js/vendor/html5-qrcode.LICENSE.txt` |
+| Typefaces of the trial designs (`designs/fonts`, cut down to the characters used) | [B612](https://github.com/polarsys/b612), Copyright 2012 The B612 Project Authors; [Barlow](https://github.com/jpt/barlow), Copyright 2017 The Barlow Project Authors; [Albert Sans](https://github.com/usted/Albert-Sans), Copyright 2021 The Albert Sans Project Authors | SIL Open Font License, see `designs/fonts/OFL.txt` |
 | Typeface | [Archivo](https://github.com/Omnibus-Type/Archivo) (subset) | SIL Open Font License, see `fonts/OFL.txt` |
 
 Common and Romanian foods, extra exercises, the muscle map, icons and all code were made for this app.
