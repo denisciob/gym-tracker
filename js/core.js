@@ -19,7 +19,7 @@
     const [t, ...cls] = tag.split('.');
     const el = document.createElement(t || 'div');
     if (cls.length) el.className = cls.join(' ');
-    if (attrs && (attrs.nodeType || typeof attrs !== 'object' || Array.isArray(attrs))) { kids.unshift(attrs); attrs = null; }
+    if (attrs === 0 || attrs && (attrs.nodeType || typeof attrs !== 'object' || Array.isArray(attrs))) { kids.unshift(attrs); attrs = null; }
     for (const k in attrs || {}) {
       const v = attrs[k];
       if (v == null || v === false) continue;
