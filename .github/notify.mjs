@@ -17,18 +17,30 @@ export function vapid(endpoint, pub, priv, now = Date.now()) {
   return `vapid t=${t}.${b64(crypto.sign('sha256', Buffer.from(t), { key, dsaEncoding: 'ieee-p1363' }))}, k=${pub}`;
 }
 
-async function sentToday() { // several start times a morning, because GitHub sometimes skips one; only the first success sends
-  const { GITHUB_EVENT_NAME: ev, GITHUB_REPOSITORY: r, GITHUB_RUN_ID: id, GH_TOKEN: tk } = process.env; if (ev !== 'schedule' || !tk) return false;
-  const day = new Date().toISOString().slice(0, 10), q = await fetch(`https://api.github.com/repos/${r}/actions/workflows/notify.yml/runs?event=schedule&status=success&created=${day}`, { headers: { Authorization: `Bearer ${tk}`, Accept: 'application/vnd.github+json' } });
-  return q.ok && (await q.json()).workflow_runs.some((x) => String(x.id) !== id);
+/* GitHub starts scheduled runs late or skips them, so the workflow is scheduled all day long.
+   The first run that really starts inside the window sends; every other run of that day stops here. */
+const FROM = '07:00', TO = '20:00';
+const local = (t) => new Date(t).toLocaleString('sv-SE', { timeZone: 'Europe/Bucharest' }), inside = (t) => { const h = local(t).slice(11, 16); return h >= FROM && h <= TO; };
+async function skip() {
+  const { GITHUB_EVENT_NAME: ev, GITHUB_REPOSITORY: r, GITHUB_RUN_ID: id, GH_TOKEN: tk, GITHUB_API_URL: api = 'https://api.github.com' } = process.env; if (ev !== 'schedule') return '';
+  const get = async (p) => { const q = await fetch(`${api}/repos/${r}/actions/${p}`, { headers: { Authorization: `Bearer ${tk}`, Accept: 'application/vnd.github+json' } }); if (!q.ok) throw new Error(`GitHub answered ${q.status}`); return q.json(); };
+  const at = (await get(`runs/${id}`)).created_at; if (!inside(at)) return `Outside ${FROM}-${TO}, nothing to send.`;
+  const since = encodeURIComponent('>=' + new Date(Date.parse(at) - 864e5).toISOString().slice(0, 19) + 'Z'), l = (await get(`workflows/notify.yml/runs?event=schedule&status=completed&per_page=100&created=${since}`)).workflow_runs;
+  return l.some((x) => String(x.id) !== id && ['success', 'failure'].includes(x.conclusion) && inside(x.created_at) && local(x.created_at).slice(0, 10) === local(at).slice(0, 10)) ? 'Already done today.' : '';
+}
+async function send(c) { // a short hiccup of the push service is retried here, a dead address is not
+  for (let n = 1; ; n++) {
+    let r = null; try { r = await fetch(c.e, { method: 'POST', headers: { Authorization: vapid(c.e, c.k, c.d), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '28800', Urgency: 'high' }, body: encrypt('day', c.p, c.a) }); } catch (e) { if (n > 3) throw new Error('The push service could not be reached.'); }
+    if (r && r.ok) return; if (r && (r.status === 404 || r.status === 410)) throw new Error('The phone no longer accepts this code. Turn notifications off and on in the app, then update the secret.');
+    if (r && (n > 3 || (r.status < 500 && r.status !== 429))) throw new Error(`The push service answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    await new Promise((ok) => setTimeout(ok, +(process.env.RETRY_MS || 20000)));
+  }
 }
 async function main() {
   if (!process.env.GYM_PUSH) { console.log('No GYM_PUSH secret yet. Turn on notifications in the app and follow its steps.'); return; }
   let c; try { c = JSON.parse(process.env.GYM_PUSH); un(c.d); } catch { throw new Error('GYM_PUSH is not the code from the app. Copy it again from Settings, Notifications, Setup steps.'); }
-  if (await sentToday()) { console.log('Already sent this morning.'); return; }
-  const r = await fetch(c.e, { method: 'POST', headers: { Authorization: vapid(c.e, c.k, c.d), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '28800', Urgency: 'high' }, body: encrypt('day', c.p, c.a) });
-  if (r.status === 404 || r.status === 410) throw new Error('The phone no longer accepts this code. Turn notifications off and on in the app, then update the secret.');
-  if (!r.ok) throw new Error(`The push service answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const no = await skip(); if (no) { console.log(no); return; }
+  await send(c);
   console.log('Sent.');
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main().catch((e) => { console.error(e.message); process.exit(1); });

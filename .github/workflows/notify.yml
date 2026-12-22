@@ -1,13 +1,11 @@
 # Nudges the phone every morning. The app itself writes the text, from the weekly plan saved on the phone.
 name: Morning notification
 on:
+  # GitHub often starts these late or skips some, so there are many. notify.mjs sends only once a day, from 07:00 Romanian time on.
   schedule:
-    - cron: '7 7 * * *'
-      timezone: 'Europe/Bucharest'
-    - cron: '41 7 * * *'
-      timezone: 'Europe/Bucharest'
-    - cron: '23 8 * * *'
-      timezone: 'Europe/Bucharest'
+    - cron: '17 * * * *'
+    - cron: '34 3-6 * * *'
+    - cron: '52 3-6 * * *'
   workflow_dispatch:
 permissions:
   contents: read
