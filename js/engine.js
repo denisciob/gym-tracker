@@ -598,7 +598,9 @@
   };
 
   /* ---------- Achievements: [id, name, what, progress()] with progress 0..1 ---------- */
-  const best = (ids) => Math.max(0, ...ids.map((id) => { const l = GT.lifts().find((x) => x.ex === id); return l ? l.e : 0; }));
+  /* heaviest weight really lifted for a rep, never an estimate; f can turn it into a multiple of the body weight of that day */
+  const best = (ids, f = (kg) => kg) => Math.max(0, ...ids.flatMap((id) => GT.hist(id).map((h) => [h.top, h.d]).concat(S.records.filter((r) => r.type === 'lift' && r.ex === id && r.kg).map((r) => [r.kg, r.d]))).map(([kg, d]) => f(kg, d)));
+  const REAL = /^(bbw|b100|b140|s15|s180|d2|d220|t[345]00)$/;
   const total = () => sum(S.workouts, (w) => GT.stats(w).vol);
   GT.achDefs = function () {
     const A = [], a = (id, n, t, f) => A.push({ id, n, t, f }), nW = S.workouts.length;
@@ -606,11 +608,11 @@
     [[10, 'Ten tonnes'], [100, 'Blue whale'], [500, 'Jumbo jet'], [1000, 'Thousand tonnes']].forEach(([k, n]) => a('v' + k, n, `Lift ${GT.fmt(k)} tonnes in total`, () => total() / 1000 / k));
     [[7, 'One full week'], [30, 'Thirty days'], [100, 'Hundred days']].forEach(([k, n]) => a('s' + k, n, `Log something ${k} days in a row`, () => Math.max(S.ach.maxStreak || 0, GT.dayStreak()) / k));
     [[4, 'Good month'], [12, 'Whole block'], [26, 'Half a year']].forEach(([k, n]) => a('wk' + k, n, `Train 3 or more days a week, ${k} weeks in a row`, () => GT.weekStreak() / k));
-    const bench = ['Barbell_Bench_Press_-_Medium_Grip', 'Bench_Press_-_Powerlifting'], sq = ['Barbell_Squat', 'Barbell_Full_Squat'], dl = ['Barbell_Deadlift', 'Sumo_Deadlift'], bw = GT.bwAt(D.key());
-    a('bbw', 'Bench your weight', 'Bench press 1x body weight', () => best(bench) / bw); a('b100', 'Bench 100', 'Bench press 100 kg', () => best(bench) / 100); a('b140', 'Bench 140', 'Bench press 140 kg', () => best(bench) / 140);
-    a('s15', 'Squat 1.5x', 'Squat 1.5x body weight', () => best(sq) / bw / 1.5); a('s180', 'Squat 180', 'Squat 180 kg', () => best(sq) / 180);
-    a('d2', 'Deadlift 2x', 'Deadlift 2x body weight', () => best(dl) / bw / 2); a('d220', 'Deadlift 220', 'Deadlift 220 kg', () => best(dl) / 220);
-    [300, 400, 500].forEach((k) => a('t' + k, k + ' kg total', `Squat, bench and deadlift add up to ${k} kg`, () => (best(bench) + best(sq) + best(dl)) / k));
+    const bench = ['Barbell_Bench_Press_-_Medium_Grip', 'Bench_Press_-_Powerlifting'], sq = ['Barbell_Squat', 'Barbell_Full_Squat'], dl = ['Barbell_Deadlift', 'Sumo_Deadlift'], xbw = (kg, d) => kg / GT.bwAt(d);
+    a('bbw', 'Bench your weight', 'Bench press your body weight for at least 1 rep', () => best(bench, xbw)); a('b100', 'Bench 100', 'Bench press 100 kg for at least 1 rep', () => best(bench) / 100); a('b140', 'Bench 140', 'Bench press 140 kg for at least 1 rep', () => best(bench) / 140);
+    a('s15', 'Squat 1.5x', 'Squat 1.5x your body weight for at least 1 rep', () => best(sq, xbw) / 1.5); a('s180', 'Squat 180', 'Squat 180 kg for at least 1 rep', () => best(sq) / 180);
+    a('d2', 'Deadlift 2x', 'Deadlift 2x your body weight for at least 1 rep', () => best(dl, xbw) / 2); a('d220', 'Deadlift 220', 'Deadlift 220 kg for at least 1 rep', () => best(dl) / 220);
+    [300, 400, 500].forEach((k) => a('t' + k, k + ' kg total', `Your heaviest squat, bench and deadlift add up to ${k} kg`, () => (best(bench) + best(sq) + best(dl)) / k));
     const pu = Math.max(0, ...['Pullups', 'Chin-Up', 'x_neutral-grip-pull-up', 'Weighted_Pull_Ups'].flatMap((id) => GT.hist(id).flatMap((h) => h.sets.map((s) => s.reps))));
     [10, 15, 20].forEach((k) => a('p' + k, `${k} pull-ups`, `${k} pull-ups or chin-ups in one set`, () => pu / k));
     const runs = S.cardio.filter((c) => ['run', 'treadmill'].includes(c.type) && c.km).concat(S.records.filter((r) => r.type === 'aero' && r.act === 'run')), far = Math.max(0, ...runs.map((c) => c.km)), t5 = Math.min(999, ...runs.filter((c) => c.km >= 4.95 && c.min).map((c) => c.min / c.km * 5));
@@ -625,7 +627,8 @@
   /* stores newly unlocked ones, returns them */
   GT.checkAch = function () {
     const st = GT.dayStreak(); let ch = false; if (st > (S.ach.maxStreak || 0)) { S.ach.maxStreak = st; ch = true; }
-    const fresh = GT.achDefs().filter((x) => !S.ach[x.id] && x.f() >= 1); fresh.forEach((x) => { S.ach[x.id] = D.key(); });
+    const defs = GT.achDefs(); if (!S.ach.real) { defs.forEach((x) => { if (REAL.test(x.id) && S.ach[x.id] && x.f() < 1) delete S.ach[x.id]; }); S.ach.real = 1; ch = true; } // before v22 these were given for an estimated 1RM
+    const fresh = defs.filter((x) => !S.ach[x.id] && x.f() >= 1); fresh.forEach((x) => { S.ach[x.id] = D.key(); });
     if (fresh.length || ch) GT.save('ach'); return fresh;
   };
 })();
