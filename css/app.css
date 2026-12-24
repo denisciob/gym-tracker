@@ -50,6 +50,10 @@ body[data-page="workout"] #app { padding-bottom: calc(150px + env(safe-area-inse
 .empty { color: var(--muted); padding: 6px 0; }
 
 /* Bottom bar */
+/* only the content scrolls, see "Scrolling" in js/ui.js. The transform makes the fixed bars measure from this frame and not from the screen iOS reports. */
+html.framed, html.framed body { overflow: hidden; } html.framed body { position: absolute; inset: 0 0 auto; height: var(--full); transform: translateZ(0); }
+html.framed #app { position: absolute; inset: 0; max-width: none; padding-left: max(0px, calc(50% - 310px)); padding-right: max(0px, calc(50% - 310px)); overflow: hidden auto; overscroll-behavior-y: contain; } html.framed body.locked #app { overflow: hidden; }
+html.framed #app::before { content: ''; float: left; width: 0; height: calc(var(--full) + 1px); } html.framed #app::after { content: ''; display: block; height: var(--kb, 0px); } html.framed #nav, html.framed .rest { touch-action: none; }
 #nav { position: fixed; inset: auto 0 0; z-index: 20; display: flex; justify-content: space-around; background: var(--surface); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
 #nav a { flex: 1; max-width: 120px; display: grid; justify-items: center; gap: 2px; font-size: 12px; font-weight: 560; color: var(--muted); text-decoration: none; padding: 4px 0; }
 #nav a[aria-current="page"] { color: var(--accent); font-weight: 720; }

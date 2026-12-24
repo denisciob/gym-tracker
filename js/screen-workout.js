@@ -76,7 +76,7 @@
     };
     const show = (k, move = true) => {
       const from = cur; cur = GT.clamp(k, 0, Math.max(0, w.items.length - 1)); [...blocks.children].forEach((x, i) => { x.classList.remove('fwd', 'bwd'); x.classList.toggle('here', i === cur); if (move && i === cur && i !== from) x.classList.add(i > from ? 'fwd' : 'bwd'); });
-      settle(); sv(); if (move && window.scrollY > 120) window.scrollTo(0, 0);
+      settle(); sv(); if (move && GT.y() > 120) GT.toY(0);
     };
     const moveTo = async (k) => { // moving on with sets left asks first, unless the next one is in the same superset
       const it = w.items[cur], n = it ? openSets(it) : 0; if (k > cur && n && !w.edit && !(it.g && w.items.slice(cur + 1, k + 1).every((x) => x.g === it.g)) && !(await GT.ask(`Skip ${GT.pl(n, 'set')}?`, `You still have ${GT.pl(n, 'set')} of ${GT.ex(it.ex).n}. You can come back to ${n > 1 ? 'them' : 'it'} later.`, 'Skip', false, 'Stay'))) return; show(k);

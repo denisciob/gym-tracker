@@ -103,7 +103,7 @@
       const l = list(); dot.disabled = cur.dataset.pad === 'int'; nx.textContent = l[l.indexOf(cur) + 1] ? 'Next' : 'Done';
       pad.hidden = false; document.body.classList.add('padopen'); document.documentElement.style.setProperty('--padh', pad.offsetHeight + 'px');
       if (document.activeElement !== cur) cur.focus({ preventScroll: true });
-      requestAnimationFrame(() => { if (!cur) return; if (cur.closest('.sheet-body')) return cur.scrollIntoView({ block: 'nearest' }); const r = cur.getBoundingClientRect(), rest = document.querySelector('.rest'), lim = innerHeight - pad.offsetHeight - (rest ? rest.offsetHeight : 0) - 14; if (r.bottom > lim) scrollBy({ top: r.bottom - lim, behavior: 'smooth' }); else if (r.top < 84) scrollBy({ top: r.top - 96, behavior: 'smooth' }); });
+      requestAnimationFrame(() => { if (!cur) return; if (cur.closest('.sheet-body')) return cur.scrollIntoView({ block: 'nearest' }); const r = cur.getBoundingClientRect(), rest = document.querySelector('.rest'), lim = GT.high() - pad.offsetHeight - (rest ? rest.offsetHeight : 0) - 14; if (r.bottom > lim) GT.toY(GT.y() + r.bottom - lim, true); else if (r.top < 84) GT.toY(GT.y() + r.top - 96, true); });
     }
     function close(keep) {
       if (!cur) return; const c = cur; cur = null;
@@ -134,6 +134,36 @@
   GT.confetti = function () { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const c = ['#d12b3a', '#1b57c4', '#f0b414', '#1f9e5a'], el = h('div.confetti'); for (let i = 0; i < 36; i++) el.append(h('i', { style: { left: Math.random() * 100 + '%', '--c': c[i % 4], '--d': Math.random() * 0.5 + 's', '--x': (Math.random() * 80 - 40) + 'px', '--r': Math.random() * 720 + 'deg' } })); document.body.append(el); setTimeout(() => el.remove(), 2600); };
   GT.celebrate = function (list) { if (!list.length) return; GT.confetti(); GT.toast(list.length === 1 ? `Unlocked: ${list[0].n}` : `${list.length} achievements unlocked`, 'good', { label: 'See', f: () => GT.go('#/achievements') }); };
 
+  /* ---------- Scrolling ----------
+     The whole page scrolls, except after an iPhone bug (WebKit 297779, 301857): coming back from the lock screen, or closing the
+     keyboard, can leave iOS believing that the keyboard is still open, and it then drags every fixed bar up the screen as you scroll.
+     When that happens the page itself stops scrolling and only the content does, inside a frame of the full height, so the bars stay put.
+     It lasts until the app is opened again. */
+  const root = document.documentElement, main = () => document.getElementById('app'); let framed = false, full = 0;
+  GT.high = () => framed ? full : innerHeight;
+  GT.y = () => framed ? main().scrollTop : window.scrollY;
+  GT.toY = (y, smooth) => (framed ? main() : window).scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' });
+  (function () {
+    const vv = window.visualViewport; if (!vv || navigator.standalone !== true) return; // only the app on the iPhone's Home Screen
+    let w = innerWidth, touch = false, t = 0; full = root.clientHeight;
+    const typing = () => { const a = document.activeElement; return !!a && a.matches('textarea, input:not([data-pad]):not([type=checkbox]):not([type=range]):not([type=date]):not([type=file])'); };
+    const wrong = () => full - Math.min(vv.height, root.clientHeight) > 80 || vv.offsetTop > 8;
+    const size = () => { root.style.setProperty('--full', full + 'px'); root.style.setProperty('--kb', typing() ? Math.max(0, full - vv.height) + 'px' : '0px'); };
+    const frame = () => { const y = window.scrollY; framed = true; size(); root.classList.add('framed'); window.scrollTo(0, 0); main().scrollTop = y; };
+    const check = (sure) => {
+      if (document.hidden || vv.scale > 1.02) return; if (touch) return later(300);
+      if (innerWidth !== w) { w = innerWidth; full = root.clientHeight; } // turned on its side
+      if (typing()) { if (framed) size(); return; }
+      if (!wrong()) full = root.clientHeight; else if (!framed) { if (sure === true) frame(); else later(300, true); return; }
+      if (framed) { size(); if (window.scrollY) window.scrollTo(0, 0); }
+    };
+    const later = (ms, sure) => { clearTimeout(t); t = setTimeout(check, ms, sure); };
+    vv.addEventListener('resize', () => later(350)); vv.addEventListener('scroll', () => later(250)); addEventListener('scroll', () => later(250), { passive: true });
+    addEventListener('focusin', () => later(350)); addEventListener('focusout', () => later(500)); addEventListener('pageshow', () => later(1000));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (typing()) document.activeElement.blur(); later(400); }); // a field left open would hide the mistake
+    addEventListener('touchstart', () => { touch = true; }, { passive: true, capture: true }); ['touchend', 'touchcancel'].forEach((n) => addEventListener(n, (e) => { touch = e.touches.length > 0; }, { passive: true, capture: true }));
+  })();
+
   /* ---------- Router ---------- */
   const routes = {}; GT.page = (name, opt, fn) => { routes[name] = { opt: fn ? opt : {}, fn: fn || opt }; };
   GT.go = (x) => { if (location.hash === x) GT.render(); else location.hash = x; };
@@ -142,7 +172,7 @@
   /* How a page comes in: deeper pages from the right, back from the left, tabs with a short fade */
   const motion = (to, name) => { if (trail[trail.length - 2] === to) { trail.pop(); return 'back'; } trail.push(to); if (trail.length > 40) trail.shift(); return TABS.some(([k]) => k === name) ? 'fade' : 'fwd'; };
   GT.render = function (keep) {
-    const [, name = 'today', ...args] = location.hash.split('/').map(decodeURIComponent), r = routes[name] || routes.today, app = document.getElementById('app'), y = window.scrollY;
+    const [, name = 'today', ...args] = location.hash.split('/').map(decodeURIComponent), r = routes[name] || routes.today, app = document.getElementById('app'), y = GT.y();
     if (!GT.S.profile && name !== 'welcome') { location.replace('#/welcome'); return; }
     if (cur && cur !== location.hash) scroll[cur] = y; const same = cur === location.hash; cur = location.hash;
     let node; try { node = r.fn(...args); } catch (e) { console.error(e); node = h('div.page', GT.mat(null, h('h2', 'This page hit an error'), h('p', 'Your data is safe. Go back and try again.'), h('pre.err', String(e && e.message)), GT.btn('Go to Today', () => GT.go('#/today')))); }
@@ -150,7 +180,7 @@
     if (!same && !keep) node.querySelectorAll('.gauge:not(.small) .gauge-val b').forEach((b) => { const m = /^([\d,]+)(\.\d+)?(k|M)?$/.exec(b.textContent), z = b.textContent; if (m) { const d = m[2] ? m[2].length - 1 : 0, q = 10 ** d; GT.countUp(b, Math.round(+(m[1].replace(/,/g, '') + (m[2] || '')) * q), (n) => n / q === +(m[1].replace(/,/g, '') + (m[2] || '')) ? z : GT.fmt(n / q, d) + (m[3] || '')); } });
     document.getElementById('nav').hidden = !!r.opt.bare; document.body.dataset.page = name;
     document.querySelectorAll('#nav a').forEach((a) => a.setAttribute('aria-current', a.dataset.t === tab ? 'page' : 'false'));
-    window.scrollTo(0, same || keep ? y : r.opt.tab ? 0 : scroll[cur] || 0); GT.drawActive && GT.drawActive(name);
+    GT.toY(same || keep ? y : r.opt.tab ? 0 : scroll[cur] || 0); GT.drawActive && GT.drawActive(name);
   };
   GT.refresh = () => GT.render(true);
   GT.nav = () => h('nav', { id: 'nav', 'aria-label': 'Main' }, TABS.map(([k, l]) => h('a', { href: '#/' + k, 'data-t': k }, GT.icon(k), h('span', l))));

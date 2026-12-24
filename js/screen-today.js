@@ -21,7 +21,7 @@
   };
   GT.page('welcome', { bare: 1 }, function () {
     if (!W.intro) return intro();
-    const next = () => { W.step++; GT.render(); window.scrollTo(0, 0); }, back = () => { W.step--; GT.render(); }, out = [];
+    const next = () => { W.step++; GT.render(); GT.toY(0); }, back = () => { W.step--; GT.render(); }, out = [];
     const foot = (label, f, skip) => h('div.btns.eq', W.step ? btn('Back', back, 'ghost') : null, skip || null, btn(label, f));
     if (W.step === 0) out.push(h('h1', 'What are you training for?'), h('p.mutedt', 'This sets your calories, protein and supplement advice. You can change it any time.'), pickList(Object.entries(GT.GOALS).map(([k, g]) => [k, g.n, g.t]), W.goal, (v) => { W.goal = v; }), foot('Next', next), h('button.link', { onclick: () => GT.setDemo(true) }, 'Look around with demo data first'));
     if (W.step === 1) {
