@@ -240,7 +240,7 @@
     if (minR >= hi && minR < need) t = { kg, reps: minR + 1, why: `The next weight is ${GT.fmt(st / kg * 100)}% heavier. Get ${need} reps on every set first.` };
     else if (minR >= hi && at.length >= Math.min(2, nsets)) t = { kg: Math.max(0, kg + dir * st), reps: lo, why: `You hit ${hi}+ reps on every set, so add weight.`, up: 1 };
     else if (maxR < lo && h.length > 1 && Math.max(...h[h.length - 2].sets.map((s) => s.reps)) < lo) t = { kg: GT.round(kg * 0.925, st), reps: hi - 2, why: `Two sessions below ${lo} reps. Drop a little and build back up.`, down: 1 };
-    else t = { kg, reps: Math.min(hi, minR + 1), why: `Same weight, one more rep on your weakest set (${minR} last time).` };
+    else t = { kg, reps: Math.min(hi, minR + 1), why: minR < hi ? `Same weight, one more rep than last time (${minR}).` : `Same weight. Get ${hi} reps on at least 2 sets, then add weight.` };
     const dl = GT.deloadOn();
     if (dl) t = { kg: GT.round(kg * 0.9, st), reps: lo, why: 'Deload week: about 10% lighter, half the sets, nothing near failure.', down: 1 };
     return t;
